@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pisync</title>
+<style>
+  :root { color-scheme: light dark; --line: light-dark(#d5d9de, #3a4048); --soft: light-dark(#5b6570, #9aa5b1);
+          --bad: light-dark(#b3261e, #ff8a80); --good: light-dark(#1b6e3c, #7ddc9f); }
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 860px; margin: 0 auto; padding: 24px 16px 64px; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+  h1 { font-size: 1.4rem; margin: 0; } h2 { font-size: 1.1rem; margin: 32px 0 8px; }
+  button, select, input { font: inherit; padding: 6px 10px; max-width: 100%; }
+  .pi { border-top: 1px solid var(--line); padding: 14px 0; }
+  .pi h3 { font-size: 1rem; margin: 0 0 8px; } .pi h3 button { font-size: .85rem; margin-left: 8px; }
+  .screens { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+  .screens label { display: block; } .screens select { width: 100%; }
+  .soft { color: var(--soft); font-size: .9rem; } .bad { color: var(--bad); } .good { color: var(--good); }
+  .file { display: flex; justify-content: space-between; align-items: center; gap: 12px;
+          border-top: 1px solid var(--line); padding: 10px 0; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<header><h1>pisync</h1><button id="restart">Restart all together</button></header>
+<p id="notice" class="bad" role="status"></p>
+<h2>Screens</h2><div id="nodes"></div>
+<h2>Videos</h2>
+<p><input type="file" id="pick" accept="video/*" multiple aria-label="Add videos"> <span id="progress" class="soft"></span></p>
+<div id="files"></div>
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+let failed = "";
+
+async function put(url, body) {
+  failed = "";
+  try {
+    const r = await fetch(url, { method: "PUT", body: JSON.stringify(body || {}) });
+    if (!r.ok) failed = (await r.json()).error;
+  } catch { failed = "The master is not answering."; }
+  refresh(true);
+}
+
+function draw(s) {
+  const notes = [];
+  const used = [...new Set(Object.values(s.screens).flat().filter(Boolean))].map(n => s.files[n]).filter(Boolean);
+  if (used.length && Math.max(...used.map(f => f.duration)) - Math.min(...used.map(f => f.duration)) > 0.05)
+    notes.push("The videos have different lengths, so they won't restart at the same moment.");
+  if (failed) notes.push(failed);
+  $("notice").textContent = notes.join(" ");
+
+  $("nodes").replaceChildren(...Object.entries(s.nodes).sort().map(([name, n]) => {
+    const box = el("div", null, "pi"), h = el("h3", name + (name === s.master ? " (master) " : " "));
+    h.append(el("span", n.online ? "online" : "offline", n.online ? "good" : "bad"));
+    if (!n.online) { const b = el("button", "Remove"); b.onclick = () => put("/api/forget", { node: name }); h.append(b); }
+    box.append(h);
+    if (n.problem) box.append(el("p", n.problem, "bad"));
+    const row = el("div", null, "screens");
+    [0, 1].forEach(i => {
+      const live = (n.screens || [])[i] || {}, label = el("label", "HDMI " + i), sel = el("select");
+      sel.append(new Option("No video", ""), ...Object.keys(s.files).map(f => new Option(f, f)));
+      sel.value = (s.screens[name] || [])[i] || "";
+      sel.onchange = () => { const file = sel.value; sel.blur(); put("/api/assign", { node: name, index: i, file }); };
+      label.append(sel);
+      if (n.online) label.append(el("span", live.error == null ? live.message : `${live.message}, ${Math.round(Math.abs(live.error) * 1000)} ms off`, "soft"));
+      row.append(label);
+    });
+    box.append(row); return box;
+  }));
+
+  const files = Object.entries(s.files).map(([name, f]) => {
+    const row = el("div", null, "file"), text = el("div", name), b = el("button", "Delete");
+    text.append(el("div", `${f.duration.toFixed(2)} s, ${f.width}x${f.height}, ${f.fps} fps, ${f.codec}, ${(f.size / 1e6).toFixed(0)} MB`, "soft"));
+    if (f.codec !== "h264" || f.width * f.height > 1920 * 1088 || f.fps > 30.1)
+      text.append(el("div", "May stutter. Best is H.264, 1080p, 30 fps or lower.", "bad"));
+    b.onclick = () => confirm(`Delete ${name} from all Pis?`) && put("/api/delete", { name });
+    row.append(text, b); return row;
+  });
+  $("files").replaceChildren(...(files.length ? files : [el("p", "No videos yet.", "soft")]),
+    el("p", (s.free / 1e9).toFixed(1) + " GB free on the master", "soft"));
+}
+
+async function refresh(force) {
+  if (!force && document.activeElement?.tagName === "SELECT") return;
+  try { const r = await fetch("/api/overview"); draw(await r.json()); }
+  catch { $("notice").textContent = "The master is not answering."; }
+}
+
+const send = file => new Promise(done => {
+  const x = new XMLHttpRequest();
+  x.open("PUT", "/api/upload?name=" + encodeURIComponent(file.name));
+  x.upload.onprogress = e => $("progress").textContent = `${file.name}: ${Math.round(100 * e.loaded / e.total)}%`;
+  x.onload = () => { if (x.status !== 200) { try { failed = `${file.name}: ${JSON.parse(x.response).error}`; } catch { failed = file.name + ": upload failed"; } } done(); };
+  x.onerror = () => { failed = file.name + ": upload failed. Is there enough space on the master?"; done(); };
+  x.send(file);
+});
+$("pick").onchange = async e => {
+  failed = "";
+  for (const f of [...e.target.files]) { await send(f); refresh(true); }
+  e.target.value = ""; $("progress").textContent = "";
+};
+$("restart").onclick = () => put("/api/restart");
+refresh(true); setInterval(refresh, 2000);
+</script>
+</body>
+</html>
