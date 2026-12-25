@@ -13,15 +13,39 @@ You manage everything on the master's web page. The slaves copy their videos and
 5. On both slaves: `bash pisync/install.sh slave pi-master.local`
 6. Reboot all three, then open http://pi-master.local:8080
 
-Upload the videos there and pick one for each screen. The Pis start by themselves after a power cut.
+[Convert your videos](#convert-videos), upload them there and pick one for each screen. The Pis start by themselves after a power cut.
 
-## Video format
+## Convert videos
 
-Use H.264, 1080p, 30 fps or lower, and give all videos exactly the same length. To convert one on a PC:
+All videos should be H.264, 1080p, 30 fps or lower, and exactly the same length. `pisync_convert.py` does
+this for you on your PC (Windows, Mac or Linux). It also removes the sound and never changes your originals.
+
+It needs Python 3.9 or newer and ffmpeg:
+
+- Windows: `winget install Gyan.FFmpeg`
+- Mac: `brew install ffmpeg`
+- Linux: `sudo apt install ffmpeg python3-tk`
+
+To open the window, where you add videos, choose the options and click Convert:
+
+    python pisync_convert.py
+
+Or use the command line:
+
+    python pisync_convert.py a.mov b.mp4 --length shortest --send pi-master.local
+
+| Option | What it does |
+| --- | --- |
+| `--length` | `shortest` (default), `longest` or a number of seconds. Longer videos are cut, shorter ones repeat. |
+| `--fit` | For videos that are not 16:9: `bars` (default) adds black bars, `crop` fills the screen and cuts the edges. |
+| `--out` | Folder for the results. Default: `pisync-converted` in the current folder. |
+| `--send` | Also uploads the results to the master, for example `pi-master.local`. |
+
+Convert all videos that play together in one go, so they get the same length.
+
+To convert one by hand with ffmpeg instead, use the same `-t` (length in seconds) for every video:
 
     ffmpeg -i in.mov -an -vf "scale=1920:1080,fps=30" -t 60 -c:v libx264 -preset slow -b:v 10M -maxrate 12M -bufsize 20M -pix_fmt yuv420p -g 30 out.mp4
-
-`-t 60` is the length in seconds. Use the same value for every video.
 
 ## Good to know
 
