@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""pisync - synced video playback on several Raspberry Pis, two screens each.
+"""pisync - synced video playback on several Raspberry Pis, one or two screens each.
 
 The same program runs on every Pi. The master also runs the web page, stores
 the videos and is the reference clock. Only the Python standard library is used.
@@ -26,7 +26,7 @@ CFG = {
     "master": "127.0.0.1",         # address of the master (slaves only)
     "port": 8080,
     "name": socket.gethostname(),  # must be different on every Pi
-    "outputs": ["HDMI-A-1", "HDMI-A-2"],
+    "outputs": ["HDMI-A-1", "HDMI-A-2"],   # ports without a screen are skipped
     "mpv_args": [],                # extra mpv options for this Pi only
 }
 CFG.update(json.loads(CONFIG.read_text()))
@@ -50,6 +50,18 @@ def save_json(path, value):
     tmp.replace(path)
 
 
+def connected(output):
+    """Is a screen plugged into this port? Assumes yes if the system can't tell."""
+    ports = list(Path("/sys/class/drm").glob("card*-*/status"))
+    if not ports:
+        return True
+    try:
+        return any(p.read_text().strip() != "disconnected" for p in ports
+                   if p.parent.name.split("-", 1)[1] == output)
+    except OSError:
+        return True
+
+
 # ---------------------------------------------------------------- master ---
 
 class Master:
@@ -58,7 +70,7 @@ class Master:
     def __init__(self):
         self.lock = threading.RLock()
         self.path = DATA / "settings.json"
-        self.settings = {"screens": {}, "hwdec": "v4l2m2m-copy"}
+        self.settings = {"screens": {}, "pis": {}, "hwdec": "v4l2m2m-copy"}
         if self.path.exists():
             self.settings.update(json.loads(self.path.read_text()))
         self.epoch = 0.0
@@ -84,7 +96,8 @@ class Master:
     def overview(self):
         with self.lock:
             now = time.monotonic()
-            nodes = {n: {"online": False, "screens": []} for n in self.settings["screens"]}
+            nodes = {n: {"online": False, "screens": []}
+                     for n in [*self.settings["screens"], *self.settings["pis"]]}
             for n, v in self.nodes.items():
                 nodes[n] = {**v["status"], "online": now - v["seen"] < 8}
             free = shutil.disk_usage(MEDIA).free
@@ -103,6 +116,22 @@ class Master:
             pair[index] = name or None
             save_json(self.path, self.settings)
 
+    def configure_pi(self, node, label, off):
+        """label is the name shown on the web page, off the ports that stay unused."""
+        off = sorted({int(i) for i in off})
+        if not set(off) <= {0, 1}:
+            raise ValueError("bad screen")
+        with self.lock:
+            self.settings["pis"][node] = {"label": str(label).strip()[:40], "off": off}
+            save_json(self.path, self.settings)
+
+    def configure(self, hwdec):
+        if not re.fullmatch(r"[a-z0-9,-]{1,60}", hwdec):
+            raise ValueError("bad decoding setting")
+        with self.lock:
+            self.settings["hwdec"] = hwdec
+            save_json(self.path, self.settings)
+
     def delete(self, name):
         with self.lock:
             (MEDIA / clean_name(name)).unlink()
@@ -114,6 +143,7 @@ class Master:
         with self.lock:
             self.nodes.pop(node, None)
             self.settings["screens"].pop(node, None)
+            self.settings["pis"].pop(node, None)
             save_json(self.path, self.settings)
 
     def restart(self):
@@ -215,6 +245,10 @@ class Handler(BaseHTTPRequestHandler):
             if index not in (0, 1):
                 raise ValueError("bad screen")
             self.master.assign(str(body["node"]), index, body["file"])
+        elif url.path == "/api/pi":
+            self.master.configure_pi(str(body["node"]), body["label"], body["off"])
+        elif url.path == "/api/settings":
+            self.master.configure(str(body["hwdec"]))
         elif url.path == "/api/delete":
             self.master.delete(body["name"])
         elif url.path == "/api/forget":
@@ -331,7 +365,20 @@ class Player:
         self.epoch = 0.0
         self.error = None       # seconds away from where we should be
         self.message = "no video"
-        threading.Thread(target=self.run, daemon=True).start()
+        self.enabled = True     # can be turned off on the web page
+        self.connected = False
+        self.seen = -99         # when a screen was last connected
+
+    def blocked(self):
+        """Why this port can't be used now, or None. Without its own screen,
+        mpv would open on top of the video on the other one."""
+        now = time.monotonic()
+        if connected(self.output):
+            self.seen = now
+        self.connected = now - self.seen < 1    # ignore very short dropouts
+        if not self.enabled:
+            return "turned off"
+        return None if self.connected else "no screen connected"
 
     def start(self):
         self.stop()
@@ -395,10 +442,21 @@ class Player:
         return statistics.median(samples) if samples else None
 
     def run(self):
+        waited = False
         while True:
             try:
+                reason = self.blocked()
+                if reason:
+                    self.stop()
+                    self.message, self.error, waited = reason, None, True
+                    time.sleep(1)
+                    continue
+                if waited:
+                    waited = False
+                    time.sleep(2)       # give the desktop time to add the new screen
                 self.start()
                 self.loop()
+                waited = True           # the screen was unplugged or turned off
             except Exception as e:
                 self.message, self.error = str(e), None
                 log(self.output, repr(e))
@@ -409,7 +467,7 @@ class Player:
         lead = 0.2              # how long a jump takes; learned from earlier jumps
         jumped_at = None
         loaded_at = 0
-        while True:
+        while not self.blocked():
             wanted = self.wanted
             if self.hwdec != hwdec:
                 hwdec = self.hwdec
@@ -461,10 +519,19 @@ class Node:
         self.link = Link()
         self.cache = DATA / "last-state.json"
         self.state = json.loads(self.cache.read_text()) if self.cache.exists() else None
-        self.players = [Player(i, self.link) for i in range(2)]
+        self.players = [Player(i, self.link) for i in range(len(CFG["outputs"][:2]))]
+        if self.state:
+            self.apply_settings(self.state)
+        for p in self.players:
+            threading.Thread(target=p.run, daemon=True).start()
         self.problem = ""
         self.changed = threading.Event()
         threading.Thread(target=self.content_loop, daemon=True).start()
+
+    def apply_settings(self, state):
+        off = state.get("pis", {}).get(CFG["name"], {}).get("off", [])
+        for p in self.players:
+            p.hwdec, p.epoch, p.enabled = state["hwdec"], state["epoch"], p.index not in off
 
     def local(self, name, info):
         return MEDIA / name if IS_MASTER else MEDIA / f"{info['id']}-{name}"
@@ -472,7 +539,7 @@ class Node:
     def status(self):
         return {"name": CFG["name"], "problem": self.problem, "rtt": self.link.rtt,
                 "screens": [{"output": p.output, "message": p.message, "error": p.error,
-                             "file": self.name_of(p)} for p in self.players]}
+                             "connected": p.connected, "file": self.name_of(p)} for p in self.players]}
 
     def name_of(self, player):
         w = player.wanted
@@ -489,8 +556,7 @@ class Node:
             problem, keep = "", set()
             pair = state["screens"].get(CFG["name"]) or [None, None]
             for player, name in zip(self.players, pair):
-                player.hwdec, player.epoch = state["hwdec"], state["epoch"]
-                info = state["files"].get(name) if name else None
+                info = state["files"].get(name) if name and player.enabled else None
                 if not info or not info["duration"]:
                     player.wanted = None
                     continue
@@ -525,8 +591,7 @@ class Node:
                         self.link.sync_clock()     # master may have rebooted
                     self.state = state
                     save_json(self.cache, state)
-                    for p in self.players:
-                        p.epoch = state["epoch"]
+                    self.apply_settings(state)
                     self.changed.set()
                 if online is not True:
                     log("connected to master")

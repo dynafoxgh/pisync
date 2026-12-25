@@ -1,19 +1,28 @@
 # pisync
 
-Plays a different video on every screen, in sync, on several Raspberry Pis with two screens each.
+Plays a different video on every screen, in sync, on several Raspberry Pis with one or two screens each.
 You manage everything on the master's web page. The slaves copy their videos and settings from it.
 
 ## Install
 
 1. With Raspberry Pi Imager, put **Raspberry Pi OS Lite (64-bit)** on each card. Give each Pi its own
    hostname (`pi-master`, `pi-2`, `pi-3`), use the same username, and turn on SSH.
-2. Connect all three Pis to the same network with cables, and connect the screens.
+2. Connect all three Pis to the same network with cables, and connect one or two screens to each.
 3. Copy this folder to every Pi: `scp -r pisync <user>@pi-master.local:` (same for `pi-2` and `pi-3`).
 4. On the master: `bash pisync/install.sh master`
 5. On both slaves: `bash pisync/install.sh slave pi-master.local`
 6. Reboot all three, then open http://pi-master.local:8080
 
 [Convert your videos](#convert-videos), upload them there and pick one for each screen. The Pis start by themselves after a power cut.
+
+## Settings
+
+Everything is on the web page, and changes apply right away:
+
+- **Screens**: pisync finds the connected screens by itself, also when you plug one in later. A port
+  without a screen is skipped. To leave a connected screen unused, click **Edit** on that Pi and untick its port.
+- **Names**: **Edit** also lets you give each Pi a clear name, such as "Front window".
+- **Video decoding**: under **Settings**. Try another option if videos stutter or stay black.
 
 ## Convert videos
 
@@ -52,6 +61,4 @@ To convert one by hand with ffmpeg instead, use the same `-t` (length in seconds
 - The web page has no password. Keep it on a network you trust and don't open it to the internet.
 - If the master is off, the slaves keep playing and slowly drift. They line up again when it returns.
 - Logs: `journalctl -t pisync -f`
-- If video stutters or stays black, set `"hwdec"` in `~/pisync-data/settings.json` on the master to
-  `"no"` (software decoding) and reboot the master. The slaves copy that setting.
 - To update, copy the new folder to each Pi, run `install.sh` again and reboot.
