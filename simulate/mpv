@@ -1,0 +1,18 @@
+#!/bin/bash
+# Stands in for mpv: gives each simulated screen its own quarter of the window.
+args=()
+for a in "$@"; do
+  case "$a" in
+    --fs|--screen-name=*) ;;
+    --fs-screen-name=*)
+      case "$(hostname) ${a#*=}" in
+        "pi-master HDMI-A-1") at=+0+0 ;;
+        "pi-master HDMI-A-2") at=+644+0 ;;
+        "pi-2 HDMI-A-1") at=+0+364 ;;
+        *) at=+644+364 ;;
+      esac
+      args+=("--geometry=640x360$at") ;;
+    *) args+=("$a") ;;
+  esac
+done
+exec /usr/bin/mpv "${args[@]}" --vo=x11 --no-border --no-keepaspect-window

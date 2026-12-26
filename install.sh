@@ -2,12 +2,18 @@
 # Run as your normal user on Raspberry Pi OS Lite (64-bit):
 #   bash install.sh master
 #   bash install.sh slave pi-master.local
+#   bash install.sh          (updates, and keeps the role and settings)
 set -euo pipefail
 
 role="${1:-}"
 master="${2:-127.0.0.1}"
-if [[ "$role" != master && "$role" != slave ]] || [[ "$role" == slave && $# -lt 2 ]]; then
+config="$HOME/pisync-data/config.json"
+if [[ -z "$role" && -e "$config" ]]; then
+  role="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["role"])' "$config")"
+  master="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["master"])' "$config")"
+elif [[ "$role" != master && "$role" != slave ]] || [[ "$role" == slave && $# -lt 2 ]]; then
   echo "Usage: bash install.sh master   OR   bash install.sh slave <master-name>.local"
+  echo "To update an installed Pi: bash install.sh"
   exit 1
 fi
 if [[ $EUID -eq 0 ]]; then
@@ -20,13 +26,26 @@ app="$HOME/pisync-app"
 data="$HOME/pisync-data"
 
 sudo apt-get update
-sudo apt-get install -y mpv labwc ffmpeg python3
+sudo apt-get install -y mpv labwc ffmpeg python3 qrencode fonts-dejavu-core
 
 mkdir -p "$app" "$data"
 if [[ "$here" != "$app" ]]; then
   cp "$here/pisync.py" "$here/index.html" "$app/"
 fi
-printf '{"role": "%s", "master": "%s", "name": "%s"}\n' "$role" "$master" "$(hostname)" > "$data/config.json"
+# A new master starts with a test video. It doesn't come back after you delete it.
+if [[ "$role" == master && -e "$here/pisync-test.mp4" && ! -e "$data/settings.json" && -z "$(ls "$data/media" 2>/dev/null)" ]]; then
+  mkdir -p "$data/media"
+  cp "$here/pisync-test.mp4" "$data/media/"
+fi
+python3 - "$config" "$role" "$master" "$(hostname)" <<'EOF'
+import json, os, sys
+path, role, master, name = sys.argv[1:]
+config = json.load(open(path)) if os.path.exists(path) else {}
+config.update(role=role, master=master, name=name)
+with open(path + ".tmp", "w") as f:
+    json.dump(config, f, indent=2)
+os.replace(path + ".tmp", path)
+EOF
 
 cat > "$app/start.sh" <<'EOF'
 #!/bin/bash

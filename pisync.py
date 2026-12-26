@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """pisync - synced video playback on several Raspberry Pis, one or two screens each.
 
-The same program runs on every Pi. The master also runs the web page, stores
-the videos and is the reference clock. Only the Python standard library is used.
+The same program runs on every Pi. The master also runs the dashboard, stores
+the videos and is the reference clock. Slaves have a small page to change their
+role. Only the Python standard library is used.
 """
+import functools
 import http.client
 import json
 import os
@@ -28,12 +30,17 @@ CFG = {
     "name": socket.gethostname(),  # must be different on every Pi
     "outputs": ["HDMI-A-1", "HDMI-A-2"],   # ports without a screen are skipped
     "mpv_args": [],                # extra mpv options for this Pi only
+    "info_seconds": 30,            # how long the QR code shows at startup, 0 = never
 }
 CFG.update(json.loads(CONFIG.read_text()))
 DATA = CONFIG.parent
-MEDIA = DATA / "media"
-MEDIA.mkdir(parents=True, exist_ok=True)
+MEDIA = DATA / "media"      # the master's videos
+CACHE = DATA / "cache"      # a slave's copies of the videos it plays
+for folder in (MEDIA, CACHE):
+    folder.mkdir(parents=True, exist_ok=True)
 IS_MASTER = CFG["role"] == "master"
+
+TEST_VIDEO = "pisync-test.mp4"    # plays on new Pis until something else is picked
 
 HARD_SEEK = 0.5    # further off than this (seconds): jump
 DEADBAND = 0.02    # closer than this: leave it alone
@@ -50,6 +57,49 @@ def save_json(path, value):
     tmp.replace(path)
 
 
+def file_id(path):
+    st = path.stat()
+    return f"{st.st_mtime_ns:x}-{st.st_size:x}"
+
+
+def ask(host, method, path, body=None, timeout=5):
+    """Calls another Pi and returns its answer."""
+    c = http.client.HTTPConnection(host, CFG["port"], timeout=timeout)
+    try:
+        c.request(method, path, None if body is None else json.dumps(body))
+        r = c.getresponse()
+        answer = json.loads(r.read())
+        if r.status != 200:
+            raise OSError(answer.get("error") or f"{host} answered {r.status}")
+        return answer
+    finally:
+        c.close()
+
+
+def find_master(hosts):
+    """The first of these addresses where another Pi answers as master, or None."""
+    for host in hosts:
+        try:
+            info = ask(host, "GET", "/api/node", timeout=3)
+            if info["role"] == "master" and info["name"] != CFG["name"]:
+                return host
+        except (OSError, ValueError, KeyError, http.client.HTTPException):
+            pass
+    return None
+
+
+def clean_host(text):
+    """Accepts what people type or paste, such as http://pi-2.local:8080/"""
+    host = re.sub(r"^https?://", "", str(text).strip()).split("/")[0].split(":")[0]
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,253}", host):
+        raise ValueError("That is not a valid name or IP address.")
+    return host
+
+
+def save_role(role, master):
+    save_json(CONFIG, {**json.loads(CONFIG.read_text()), "role": role, "master": master})
+
+
 def connected(output):
     """Is a screen plugged into this port? Assumes yes if the system can't tell."""
     ports = list(Path("/sys/class/drm").glob("card*-*/status"))
@@ -60,6 +110,61 @@ def connected(output):
                    if p.parent.name.split("-", 1)[1] == output)
     except OSError:
         return True
+
+
+def own_ip(toward=None):
+    """This Pi's address on the network, or None when there is no network yet."""
+    try:
+        # Connecting UDP sends nothing, it only picks the network port to use.
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect((toward or "192.0.2.1", 9))
+            return s.getsockname()[0]
+    except OSError:
+        pass
+    try:    # a network without a router
+        out = subprocess.run(["hostname", "-I"], capture_output=True, text=True, timeout=2).stdout
+        return next((ip for ip in out.split() if "." in ip), None)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+@functools.lru_cache(maxsize=8)
+def qr_code(text):
+    """Rows of a QR code, where "##" is a dark square. Empty if it can't be made."""
+    try:
+        return subprocess.run(["qrencode", "-t", "ASCII", "-m", "0", "-o", "-", text],
+                              capture_output=True, text=True, timeout=5, check=True).stdout.splitlines()
+    except (OSError, subprocess.SubprocessError) as e:
+        log("cannot make the QR code:", repr(e))
+        return []
+
+
+def info_card(url, lines, width, height):
+    """The startup screen, as drawing commands (ASS) for mpv."""
+    def box(x, y, w, h, color):
+        return (f"{{\\an7\\pos({x},{y})\\bord0\\shad0\\1c&H{color}&\\1a&H00&\\p1}}"
+                f"m 0 0 l {w} 0 {w} {h} 0 {h}{{\\p0}}")
+
+    def text(y, size, color, value):
+        return (f"{{\\an5\\pos({width // 2},{y})\\bord0\\shad0\\1c&H{color}&\\1a&H00&"
+                f"\\fnDejaVu Sans\\fs{size}\\q2}}{value}")
+
+    out = [box(0, 0, width, height, "120E0C")]
+    top = height // 2 - 290
+    rows = qr_code(url) if url else []
+    if rows:
+        unit = 320 // len(rows)
+        size = unit * len(rows)
+        x, y, edge = (width - size) // 2, top + (380 - size) // 2, 4 * unit
+        out.append(box(x - edge, y - edge, size + 2 * edge, size + 2 * edge, "FFFFFF"))
+        squares = [f"m {m.start() // 2 * unit} {r * unit} l {m.end() // 2 * unit} {r * unit} "
+                   f"{m.end() // 2 * unit} {(r + 1) * unit} {m.start() // 2 * unit} {(r + 1) * unit}"
+                   for r, row in enumerate(rows) for m in re.finditer("#+", row)]
+        out.append(f"{{\\an7\\pos({x},{y})\\bord0\\shad0\\1c&H000000&\\1a&H00&\\p1}}"
+                   + " ".join(squares) + "{\\p0}")
+    out.append(text(top + 465, 42, "FFFFFF", lines[0]))
+    out += [text(top + 520 + 38 * i, 25, "BDB2AA", line) for i, line in enumerate(lines[1:])]
+    return "\n".join(out)
 
 
 # ---------------------------------------------------------------- master ---
@@ -76,16 +181,17 @@ class Master:
         self.epoch = 0.0
         self.nodes = {}
         self.probed = {}
+        self.moving = None      # name of the Pi that is becoming the master
+        self.trouble = ""       # why the last move failed
 
     def files(self):
         out = {}
         for p in sorted(MEDIA.iterdir()):
             if p.name.startswith(".") or not p.is_file():
                 continue
-            st = p.stat()
-            fid = f"{st.st_mtime_ns:x}-{st.st_size:x}"
+            fid = file_id(p)
             if self.probed.get(p.name, {}).get("id") != fid:
-                self.probed[p.name] = {"id": fid, "size": st.st_size, **probe(p)}
+                self.probed[p.name] = {"id": fid, "size": p.stat().st_size, **probe(p)}
             out[p.name] = self.probed[p.name]
         return out
 
@@ -99,14 +205,27 @@ class Master:
             nodes = {n: {"online": False, "screens": []}
                      for n in [*self.settings["screens"], *self.settings["pis"]]}
             for n, v in self.nodes.items():
-                nodes[n] = {**v["status"], "online": now - v["seen"] < 8}
+                nodes[n] = {**v["status"], "ip": v["ip"], "online": now - v["seen"] < 8}
             free = shutil.disk_usage(MEDIA).free
-            return {**self.state(), "nodes": nodes, "master": CFG["name"], "free": free}
+            return {**self.state(), "nodes": nodes, "master": CFG["name"], "free": free,
+                    "moving": self.moving, "trouble": self.trouble}
 
-    def report(self, status):
+    def report(self, status, ip):
+        if ip.startswith("127."):
+            ip = own_ip()
         with self.lock:
-            self.nodes[str(status["name"])] = {"seen": time.monotonic(), "status": status}
+            self.nodes[str(status["name"])] = {"seen": time.monotonic(), "status": status, "ip": ip}
+            self.welcome(str(status["name"]), status["screens"])
         return self.state()
+
+    def welcome(self, node, screens):
+        """A Pi that was never set up gets the test video on its connected screens."""
+        if self.moving or node in self.settings["screens"] or not (MEDIA / TEST_VIDEO).exists():
+            return
+        pair = [TEST_VIDEO if s.get("connected") else None for s in screens]
+        if any(pair):
+            self.settings["screens"][node] = (pair + [None, None])[:2]
+            save_json(self.path, self.settings)
 
     def assign(self, node, index, name):
         with self.lock:
@@ -150,6 +269,53 @@ class Master:
         with self.lock:
             self.epoch = time.monotonic() + 1
 
+    def check_not_moving(self):
+        if self.moving:
+            raise ValueError(f"{self.moving} is becoming the master. Try again when that is done.")
+
+    def promote(self, name, node):
+        """Makes another Pi the master, and this one a slave. node is our own Node."""
+        with self.lock:
+            self.check_not_moving()
+            target = self.nodes.get(name)
+            if name == CFG["name"] or not target or time.monotonic() - target["seen"] > 8:
+                raise ValueError(f"{name} is not online as a slave.")
+            self.moving, self.trouble = name, ""    # from here on nothing can be changed
+        threading.Thread(target=self.move, args=(name, target["ip"], node), daemon=True).start()
+
+    def move(self, name, ip, node):
+        try:
+            files = self.state()["files"]
+            ask(ip, "PUT", "/api/takeover", {}, timeout=3 * 3600)   # it copies everything first
+            for _ in range(30):
+                host = find_master([f"{name}.local", ip])
+                if host:
+                    break
+                time.sleep(1)
+            else:
+                raise OSError("it did not come back as master")
+            # The new master has these now, so here they are only copies.
+            for file, info in files.items():
+                if (MEDIA / file).exists() and file_id(MEDIA / file) == info["id"]:
+                    (MEDIA / file).replace(CACHE / f"{info['id']}-{file}")
+            save_role("slave", host)
+            node.restart_soon()
+        except Exception as e:
+            log("moving the master failed:", repr(e))
+            self.moving, self.trouble = None, f"{name} could not become the master: {e}"
+
+    def add(self, host):
+        """Makes the Pi at this address a slave of this one."""
+        host = clean_host(host)
+        try:
+            info = ask(host, "GET", "/api/node")
+        except (OSError, ValueError, http.client.HTTPException):
+            raise ValueError(f"No Pi with pisync answered at {host}.") from None
+        if info["name"] == CFG["name"]:
+            raise ValueError("That is this Pi, or one with the same name.")
+        hosts = [f"{CFG['name']}.local", own_ip()]
+        ask(host, "PUT", "/api/setup", {"role": "slave", "hosts": hosts}, timeout=30)
+
 
 def probe(path):
     try:
@@ -177,7 +343,8 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     disable_nagle_algorithm = True
     timeout = 60
-    master = None
+    master = None       # only on the master
+    node = None
 
     def log_message(self, *args):
         pass
@@ -216,6 +383,10 @@ class Handler(BaseHTTPRequestHandler):
         path = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
         if path == "/":
             self.reply((HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
+        elif path == "/api/node":
+            self.reply(self.node.info())
+        elif not self.master:
+            self.reply({"error": "this Pi is a slave"}, code=404)
         elif path == "/api/time":
             self.reply({"t": time.monotonic()})
         elif path == "/api/overview":
@@ -234,13 +405,32 @@ class Handler(BaseHTTPRequestHandler):
         url = urllib.parse.urlsplit(self.path)
         size = int(self.headers["Content-Length"])
         if url.path == "/api/upload":
+            if not self.master:
+                raise ValueError(f"this Pi is a slave, upload to {CFG['master']}")
+            self.master.check_not_moving()
             return self.upload(urllib.parse.parse_qs(url.query)["name"][0], size)
         if size > 100_000:
             raise ValueError("request too large")
         body = json.loads(self.rfile.read(size) or b"{}")
+        if url.path == "/api/setup":
+            self.node.setup(body["role"], body.get("hosts") or [])
+            return self.reply({"ok": True})
+        if not self.master:
+            if url.path == "/api/report":   # it still thinks we are the master
+                hosts = [h for h in (CFG["master"], self.node.link.address) if h]
+                return self.reply({"moved": hosts})
+            if url.path == "/api/takeover":
+                self.node.become_master()
+                return self.reply({"ok": True})
+            raise ValueError("this Pi is a slave")
         if url.path == "/api/report":
-            return self.reply(self.master.report(body))
-        if url.path == "/api/assign":
+            return self.reply(self.master.report(body, self.client_address[0]))
+        self.master.check_not_moving()
+        if url.path == "/api/promote":
+            self.master.promote(str(body["node"]), self.node)
+        elif url.path == "/api/add":
+            self.master.add(body["host"])
+        elif url.path == "/api/assign":
             index = int(body["index"])
             if index not in (0, 1):
                 raise ValueError("bad screen")
@@ -269,6 +459,7 @@ class Handler(BaseHTTPRequestHandler):
                 copy_exactly(self.rfile, f, size)
             if not probe(tmp)["duration"]:
                 raise ValueError("this is not a playable video")
+            self.master.check_not_moving()
             tmp.replace(MEDIA / name)
         finally:
             tmp.unlink(missing_ok=True)
@@ -293,6 +484,7 @@ class Link:
         self.host = "127.0.0.1" if IS_MASTER else CFG["master"]
         self.offset = 0.0 if IS_MASTER else None
         self.rtt = 0.0
+        self.address = None     # the master's IP, once it has answered (slaves only)
 
     def connect(self):
         return http.client.HTTPConnection(self.host, CFG["port"], timeout=5)
@@ -305,7 +497,10 @@ class Link:
             body = r.read()
             if r.status != 200:
                 raise OSError(f"master answered {r.status}")
-            return json.loads(body)
+            state = json.loads(body)
+            if not IS_MASTER and "moved" not in state and c.sock:
+                self.address = c.sock.getpeername()[0]
+            return state
         finally:
             c.close()
 
@@ -345,6 +540,8 @@ class Link:
                 raise OSError("video changed or is missing on the master")
             with open(tmp, "wb") as f:
                 copy_exactly(r, f, info["size"])
+            mtime = int(info["id"].split("-")[0], 16)
+            os.utime(tmp, ns=(mtime, mtime))        # keeps the id the same everywhere
             tmp.replace(dest)
         finally:
             tmp.unlink(missing_ok=True)
@@ -366,8 +563,11 @@ class Player:
         self.error = None       # seconds away from where we should be
         self.message = "no video"
         self.enabled = True     # can be turned off on the web page
-        self.connected = False
+        self.connected = connected(self.output)
         self.seen = -99         # when a screen was last connected
+        self.card = None        # the startup information now on the screen
+        self.card_host = None
+        self.card_end = None    # when it goes away; 0 = it is done
 
     def blocked(self):
         """Why this port can't be used now, or None. Without its own screen,
@@ -382,6 +582,7 @@ class Player:
 
     def start(self):
         self.stop()
+        self.card = None
         Path(self.sock_path).unlink(missing_ok=True)
         self.proc = subprocess.Popen(
             ["mpv", "--no-config", "--idle=yes", "--force-window=yes", "--no-audio",
@@ -417,8 +618,9 @@ class Player:
                 self.proc.wait()
             self.proc = None
 
-    def command(self, *args):
-        self.sock.sendall(json.dumps({"command": args, "request_id": 1}).encode() + b"\n")
+    def command(self, *args, **named):
+        command = {"name": args[0], **named} if named else args
+        self.sock.sendall(json.dumps({"command": command, "request_id": 1}).encode() + b"\n")
         while True:
             while b"\n" not in self.buf:
                 data = self.sock.recv(65536)
@@ -429,6 +631,42 @@ class Player:
             msg = json.loads(line)
             if msg.get("request_id") == 1 and "error" in msg:
                 return msg.get("data") if msg["error"] == "success" else None
+
+    def show_card(self):
+        """Shows where the web page is, the first time this screen comes on.
+        It lies on top of the video, which gets in sync underneath."""
+        if self.card_end == 0:
+            return
+        now, seconds = time.monotonic(), CFG["info_seconds"]
+        if self.card_end is None:
+            self.card_end = now + 3 * seconds       # leaves time for a slow network
+        ip = own_ip(self.link.address)
+        host = ip if IS_MASTER else self.link.address
+        if host and not self.card_host:
+            self.card_end = now + seconds
+        self.card_host = host
+        # Without a master, a slave shows its own page, where that can be fixed.
+        url = f"http://{host or ip}:{CFG['port']}" if host or ip else None
+        if now >= self.card_end:
+            self.card_end = 0
+            self.command("osd-overlay", id=1, format="none", data="")
+            return
+        w, h = self.command("get_property", "osd-width"), self.command("get_property", "osd-height")
+        if not w or not h:
+            return      # the window is not there yet
+        if host:
+            lines = [url, "Scan or open this to change videos and settings"]
+        elif not ip:
+            lines = ["Waiting for the network", "Check the network cable"]
+        else:
+            lines = [url, f"Looking for the master, {CFG['master']}. Scan to set up this Pi"]
+        lines.append(f"{CFG['name']} ({CFG['role']}), {ip or 'no IP address'}, HDMI {self.index}")
+        if self.card != (url, lines, w, h):
+            self.card = (url, lines, w, h)
+            # The shortest side counts as 720, so it also fits on upright screens.
+            w, h = round(w * 720 / min(w, h)), round(h * 720 / min(w, h))
+            self.command("osd-overlay", id=1, format="ass-events", res_x=w, res_y=h,
+                         data=info_card(url, lines, w, h))
 
     def drift(self, duration):
         """How far we are behind (+) or ahead (-). Median, as mpv reports whole frames."""
@@ -468,6 +706,7 @@ class Player:
         jumped_at = None
         loaded_at = 0
         while not self.blocked():
+            self.show_card()
             wanted = self.wanted
             if self.hwdec != hwdec:
                 hwdec = self.hwdec
@@ -525,6 +764,9 @@ class Node:
         for p in self.players:
             threading.Thread(target=p.run, daemon=True).start()
         self.problem = ""
+        self.job = ""           # progress while becoming the master
+        self.online = None      # does the master answer?
+        self.last_clock = -99
         self.changed = threading.Event()
         threading.Thread(target=self.content_loop, daemon=True).start()
 
@@ -534,10 +776,88 @@ class Node:
             p.hwdec, p.epoch, p.enabled = state["hwdec"], state["epoch"], p.index not in off
 
     def local(self, name, info):
-        return MEDIA / name if IS_MASTER else MEDIA / f"{info['id']}-{name}"
+        return MEDIA / name if IS_MASTER else CACHE / f"{info['id']}-{name}"
+
+    def info(self):
+        return {"name": CFG["name"], "role": CFG["role"], "master": CFG["master"],
+                "address": self.link.address, "port": CFG["port"], "online": bool(self.online),
+                "problem": self.job or self.problem}
+
+    def setup(self, role, hosts):
+        """Changes the role of this Pi, asked by a person or by a new master."""
+        if role == "master":
+            if IS_MASTER:
+                return
+            if self.online:     # move everything over properly
+                ask(self.link.host, "PUT", "/api/promote", {"node": CFG["name"]})
+            else:
+                self.become_master()
+            return
+        if role != "slave":
+            raise ValueError("bad role")
+        if self.job:
+            raise ValueError("This Pi is becoming the master.")
+        if IS_MASTER:
+            Handler.master.check_not_moving()
+        hosts = [clean_host(h) for h in hosts if h]
+        host = find_master(hosts)
+        if not host:
+            raise ValueError(f"No other pisync master answered at {' or '.join(hosts)}.")
+        if IS_MASTER:
+            save_role("slave", host)    # our own videos stay in MEDIA
+            self.restart_soon()
+        else:
+            self.follow(host)
+
+    def follow(self, host):
+        log("the master is now", host)
+        save_role("slave", host)
+        CFG["master"] = self.link.host = host
+        self.link.address, self.last_clock = None, -99
+
+    def become_master(self):
+        """Collects all videos and settings, then restarts as master. When the old
+        master is gone, it makes do with what this Pi has."""
+        if self.job:
+            raise ValueError("This Pi is already becoming the master.")
+        self.job = "Becoming the master"
+        try:
+            online = self.online
+            state = ask(self.link.host, "GET", "/api/overview") if online else self.state
+            files = state["files"] if state else {}
+            todo = [(n, f, CACHE / f"{f['id']}-{n}") for n, f in files.items()
+                    if not (MEDIA / n).exists() or file_id(MEDIA / n) != f["id"]]
+            if online and sum(f["size"] for _, f, copy in todo if not copy.exists()) \
+                    > shutil.disk_usage(MEDIA).free - 500_000_000:
+                raise ValueError("not enough space for all videos")
+            for i, (name, info, copy) in enumerate(todo, 1):
+                self.job = f"Becoming the master, copying video {i} of {len(todo)}"
+                if copy.exists():
+                    tmp = MEDIA / f".link-{name}"
+                    tmp.unlink(missing_ok=True)
+                    os.link(copy, tmp)
+                    tmp.replace(MEDIA / name)
+                elif online:
+                    self.link.download(name, info, MEDIA / name)
+            if state:
+                save_json(DATA / "settings.json", {k: state[k] for k in ("screens", "pis", "hwdec") if k in state})
+            save_role("master", "127.0.0.1")
+            self.restart_soon()
+        except Exception:
+            self.job = ""
+            raise
+
+    def restart_soon(self):
+        """Stops the program after the current answer is sent. start.sh starts it again."""
+        def stop():
+            for p in self.players:
+                if p.proc:
+                    p.proc.kill()
+            os._exit(0)
+        threading.Timer(0.5, stop).start()
 
     def status(self):
-        return {"name": CFG["name"], "problem": self.problem, "rtt": self.link.rtt,
+        return {"name": CFG["name"], "problem": self.job or self.problem, "rtt": self.link.rtt,
                 "screens": [{"output": p.output, "message": p.message, "error": p.error,
                              "connected": p.connected, "file": self.name_of(p)} for p in self.players]}
 
@@ -565,27 +885,39 @@ class Node:
                 try:
                     if not path.exists():
                         self.problem = f"downloading {name}"
-                        self.link.download(name, info, path)
+                        old = MEDIA / name      # from when this Pi was the master
+                        if old.exists() and file_id(old) == info["id"]:
+                            os.link(old, path)
+                        else:
+                            self.link.download(name, info, path)
                     player.wanted = (str(path), info["duration"])
                 except Exception as e:
                     problem = f"{name}: {e}"
                     if player.wanted:
                         keep.add(Path(player.wanted[0]))   # keep showing the old one
             self.problem = problem
-            if not IS_MASTER and not problem:
-                for p in MEDIA.iterdir():
+            if not IS_MASTER and not problem and not self.job:
+                for p in CACHE.iterdir():
                     if p not in keep:
                         p.unlink()
 
     def run(self):
-        last_clock, online = -99, None
         self.changed.set()
         while True:
             try:
-                if time.monotonic() - last_clock > 10:
-                    self.link.sync_clock()
-                    last_clock = time.monotonic()
+                if time.monotonic() - self.last_clock > 10:
+                    try:
+                        self.link.sync_clock()
+                    except KeyError:
+                        pass        # not a master any more, the report says where to go
+                    self.last_clock = time.monotonic()
                 state = self.link.report(self.status())
+                if "moved" in state:
+                    host = find_master(state["moved"])
+                    if not host:
+                        raise OSError(f"{self.link.host} is not a master")
+                    self.follow(host)
+                    continue
                 if state != self.state:
                     if not self.state or state["epoch"] != self.state["epoch"]:
                         self.link.sync_clock()     # master may have rebooted
@@ -593,25 +925,32 @@ class Node:
                     save_json(self.cache, state)
                     self.apply_settings(state)
                     self.changed.set()
-                if online is not True:
+                if self.online is not True:
                     log("connected to master")
-                online = True
+                self.online = True
             except Exception as e:
-                last_clock = -99
-                if online is not False:
+                self.last_clock = -99
+                if self.online is not False:
                     log("master not reachable, carrying on without it:", repr(e))
-                online = False
+                self.online = False
             time.sleep(2)
 
 
 def main():
     if IS_MASTER:
         Handler.master = Master()
-        server = ThreadingHTTPServer(("", CFG["port"]), Handler)
-        server.daemon_threads = True
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        log(f"web page on http://{CFG['name']}.local:{CFG['port']}")
-    Node().run()
+        for p in CACHE.iterdir():       # from when this Pi was a slave
+            p.unlink()
+    else:
+        for p in MEDIA.iterdir():       # older versions kept a slave's copies here
+            if re.match(r"[0-9a-f]{16}-[0-9a-f]+-", p.name):
+                p.replace(CACHE / p.name)
+    Handler.node = Node()
+    server = ThreadingHTTPServer(("", CFG["port"]), Handler)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    log(f"{CFG['role']}, web page on http://{CFG['name']}.local:{CFG['port']}")
+    Handler.node.run()
 
 
 if __name__ == "__main__":

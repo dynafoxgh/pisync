@@ -1,0 +1,38 @@
+# See "Try it on your PC" in the README.
+name: pisync
+x-pi: &pi
+  image: pisync-sim
+  init: true
+  ipc: "service:screens"
+  depends_on: [screens]
+services:
+  screens:
+    build: {context: .., dockerfile: simulate/Dockerfile}
+    image: pisync-sim
+    init: true
+    ipc: shareable
+    command: [screens]
+    ports: ["127.0.0.1:6080:6080"]
+    volumes: ["x11:/tmp/.X11-unix"]
+  pi-master:
+    <<: *pi
+    hostname: pi-master
+    command: [master, 127.0.0.1, '["HDMI-A-1", "HDMI-A-2"]']
+    ports: ["127.0.0.1:8080:8080"]
+    volumes: ["x11:/tmp/.X11-unix", "pi-master:/data"]
+    networks: {default: {aliases: [pi-master.local]}}
+  pi-2:
+    <<: *pi
+    hostname: pi-2
+    command: [slave, pi-master.local, '["HDMI-A-1"]']
+    ports: ["127.0.0.1:8082:8080"]
+    volumes: ["x11:/tmp/.X11-unix", "pi-2:/data"]
+    networks: {default: {aliases: [pi-2.local]}}
+  pi-3:
+    <<: *pi
+    hostname: pi-3
+    command: [slave, pi-master.local, '["HDMI-A-1"]']
+    ports: ["127.0.0.1:8083:8080"]
+    volumes: ["x11:/tmp/.X11-unix", "pi-3:/data"]
+    networks: {default: {aliases: [pi-3.local]}}
+volumes: {x11: , pi-master: , pi-2: , pi-3: }

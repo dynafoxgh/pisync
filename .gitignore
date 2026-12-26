@@ -20,6 +20,8 @@ pisync-converted/
 *.mpeg
 *.wmv
 *.mts
+# except the test video that comes with the install
+!/pisync-test.mp4
 
 # Editors and OS
 .vscode/

@@ -5,67 +5,82 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>pisync</title>
 <style>
+  /* Same look as the startup screen: near black, white text, no decoration. */
   :root {
-    color-scheme: light dark;
-    --page: light-dark(#f3f4f6, #14161a); --card: light-dark(#fff, #1d2026); --line: light-dark(#dcdfe4, #323740);
-    --text: light-dark(#1b1f26, #e9ebef); --soft: light-dark(#59626e, #a0a9b5);
-    --accent: light-dark(#b01e4c, #ff7c9f); --on-accent: light-dark(#fff, #2b0511);
-    --bad: light-dark(#a8380a, #ffa374); --good: light-dark(#17693a, #74d99a);
+    color-scheme: dark;
+    --page: #0c0e12; --raised: #14171d; --line: #262b34; --edge: #3a414d;
+    --text: #fff; --soft: #aab2bd; --bad: #ffa374; --good: #74d99a;
   }
   * { box-sizing: border-box; }
-  body { font: 16px/1.5 system-ui, sans-serif; color: var(--text); background: var(--page);
-         max-width: 1040px; margin: 0 auto; padding: 28px 20px 64px; }
-  h1, h2, h3, p { margin: 0; }
-  h1 { font-size: 1.5rem; letter-spacing: -.02em; } h2 { font-size: 1.15rem; } h3 { font-size: 1.05rem; overflow-wrap: anywhere; }
-  header, .bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
-  .bar { margin: 36px 0 12px; } .actions { display: flex; flex-wrap: wrap; gap: 8px; }
-  .soft { color: var(--soft); font-size: .9rem; } .bad { color: var(--bad); font-size: .9rem; } .good { color: var(--good); font-size: .9rem; }
+  [hidden] { display: none !important; }
+  body { font: 15px/1.5 "DejaVu Sans", Verdana, system-ui, sans-serif; color: var(--text); background: var(--page);
+         max-width: 1120px; margin: 0 auto; padding: 32px 24px 72px; }
+  h1, h2, h3, p { margin: 0; font-weight: 400; }
+  h1 { font-size: 1.6rem; line-height: 1.3; } h2 { font-size: 1.2rem; } h3 { font-size: 1.05rem; overflow-wrap: anywhere; }
+  a { color: inherit; }
+  header, .bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 24px; }
+  .bar { margin: 48px 0 14px; } .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .soft { color: var(--soft); font-size: .87rem; } .bad { color: var(--bad); font-size: .87rem; } .good { color: var(--good); font-size: .87rem; }
 
-  button, select, input:not([type]) { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line);
-         border-radius: 8px; padding: 7px 14px; min-height: 40px; max-width: 100%; }
-  button { cursor: pointer; } button:hover, select:hover { border-color: var(--soft); }
-  button.main { background: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 600; }
-  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button, select, input:not([type]), .button { font: inherit; font-size: .9rem; color: inherit; background: transparent; border: 1px solid var(--edge);
+         border-radius: 4px; padding: 7px 14px; min-height: 40px; max-width: 100%; text-decoration: none; }
+  select, select option, input:not([type]) { background: var(--page); }
+  button, select, .button { cursor: pointer; } button:hover, select:hover, .button:hover { border-color: var(--soft); }
+  .main { background: #fff; color: #0c0e12; border-color: #fff; } .main:hover { background: #dfe3e8; }
+  :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  button:disabled { opacity: .5; cursor: default; }
 
-  #notice { margin-top: 16px; padding: 10px 14px; border: 1px solid var(--bad); border-radius: 8px; }
+  #notice { margin-top: 20px; padding: 10px 14px; border: 1px solid var(--bad); border-radius: 4px; }
   #notice:empty { display: none; }
-  #nodes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 16px; }
-  .pi, #files { background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
-  .pi { padding: 16px; }
-  .pi .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
-  .screens { display: flex; flex-wrap: wrap; gap: 14px; }
-  .screen { flex: 1 1 170px; min-width: 0; max-width: 300px; }
-  .screen select { width: 100%; margin-top: 8px; }
-  /* A small picture of the real screen, dark in both themes. */
-  .tv { aspect-ratio: 16/9; max-height: 200px; width: 100%; border-radius: 6px; background: #0c0e12; color: #eef0f3;
-        border: 1px solid #3b414b; padding: 10px 12px; display: flex; flex-direction: column; justify-content: space-between; }
-  .tv strong { font-weight: 600; overflow: hidden; overflow-wrap: anywhere; line-height: 1.3;
+  #nodes, #files { border-top: 1px solid var(--line); }
+  .pi { display: grid; grid-template-columns: 230px 1fr; gap: 16px 32px; padding: 24px 0; border-bottom: 1px solid var(--line); }
+  .pi .about { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; overflow-wrap: anywhere; }
+  .pi .actions { margin-top: 12px; }
+  .screens { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 20px; }
+  .screen { min-width: 0; max-width: 400px; } .screen select { width: 100%; margin-top: 8px; }
+  .tv { min-height: 124px; background: var(--raised); border: 1px solid var(--line); border-radius: 4px; padding: 12px 14px;
+        display: flex; flex-direction: column; justify-content: space-between; }
+  .tv strong { font-weight: 400; overflow: hidden; overflow-wrap: anywhere; line-height: 1.35;
                display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-  .tv span { font-size: .85rem; color: #aab2bd; } .tv .good { color: #74d99a; } .tv .bad { color: #ffa374; }
 
-  .file { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; overflow-wrap: anywhere; }
-  .file + .file { border-top: 1px solid var(--line); }
-  .empty { padding: 28px 16px; text-align: center; color: var(--soft); }
-  body.drop #files { outline: 2px dashed var(--accent); outline-offset: 3px; }
-  #upload { margin-bottom: 12px; } progress { width: 100%; accent-color: var(--accent); }
-  #free { margin-top: 10px; }
+  .file { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  .empty { padding: 36px 0; text-align: center; color: var(--soft); border-bottom: 1px solid var(--line); }
+  body.drop #files { outline: 1px dashed #fff; outline-offset: 6px; }
+  #upload { margin-bottom: 14px; } progress { width: 100%; accent-color: #fff; }
+  #free { margin-top: 12px; }
 
-  dialog { color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 22px; width: min(440px, calc(100% - 32px)); }
-  dialog::backdrop { background: rgb(0 0 0 / .5); }
-  form { display: grid; gap: 18px; } form .actions { justify-content: flex-end; }
+  #slave { max-width: 560px; } #slave section { margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--line); display: grid; gap: 12px; justify-items: start; }
+  #slave form { width: 100%; }
+
+  dialog { color: inherit; background: var(--raised); border: 1px solid var(--edge); border-radius: 6px; padding: 24px; width: min(460px, calc(100% - 32px)); }
+  dialog::backdrop { background: rgb(0 0 0 / .65); }
+  form { display: grid; gap: 20px; } form .actions { justify-content: flex-end; }
   .field { display: grid; gap: 6px; } fieldset { border: 0; padding: 0; margin: 0; } legend { padding: 0; }
   .check { display: flex; align-items: center; gap: 10px; min-height: 40px; }
-  .check input { width: 18px; height: 18px; accent-color: var(--accent); }
+  .check input { width: 18px; height: 18px; accent-color: #fff; }
+  #piRole { display: grid; gap: 10px; justify-items: start; border-top: 1px solid var(--line); padding-top: 18px; }
+  @media (max-width: 700px) { body { padding: 24px 16px 56px; } .pi { grid-template-columns: 1fr; } .screen { max-width: none; } }
 </style>
 </head>
 <body>
+<div id="slave" hidden>
+  <h1 id="slaveName"></h1><p id="slaveText" class="soft"></p><p id="slaveProblem" class="bad" role="status"></p>
+  <section id="openMaster"><p>Videos and settings of all Pis are on the master's dashboard.</p>
+    <a id="masterLink" class="button main">Open the dashboard</a></section>
+  <section><h2>Follow another master</h2>
+    <form id="followForm"><label class="field">Name or IP address of the master<input id="followHost" placeholder="pi-master.local" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
+      <div class="actions"><button>Follow this master</button></div></form></section>
+  <section><h2>Make this Pi the master</h2><p id="claimText" class="soft"></p><button id="claim">Make this Pi the master</button></section>
+</div>
+
+<div id="dashboard" hidden>
 <header>
   <div><h1>pisync</h1><p id="summary" class="soft">Connecting</p></div>
   <div class="actions"><button id="settings">Settings</button><button id="restart">Restart all together</button></div>
 </header>
 <p id="notice" class="bad" role="status"></p>
 
-<div class="bar"><h2>Screens</h2></div>
+<div class="bar"><h2>Screens</h2><button id="addPi">Add a Pi</button></div>
 <div id="nodes"></div>
 
 <div class="bar"><h2>Videos</h2><button id="add" class="main">Add videos</button></div>
@@ -73,13 +88,22 @@
 <div id="upload" hidden><span id="uploadText" class="soft"></span><progress id="uploadBar" max="1" value="0" aria-label="Upload"></progress></div>
 <div id="files"></div>
 <p id="free" class="soft"></p>
+</div>
 
 <dialog id="piDialog" aria-labelledby="piTitle"><form method="dialog">
   <h2 id="piTitle"></h2>
   <label class="field">Name on this page<input id="piLabel" maxlength="40" autocomplete="off"></label>
   <fieldset><legend>Use these ports</legend><div id="piPorts"></div>
     <p class="soft">Ports without a screen are skipped automatically.</p></fieldset>
+  <div id="piRole"><span id="piRoleText" class="soft"></span><button type="button" id="promote">Make this Pi the master</button></div>
   <div class="actions"><button type="button" data-close>Cancel</button><button class="main" value="save">Save</button></div>
+</form></dialog>
+
+<dialog id="addDialog" aria-labelledby="addTitle"><form method="dialog">
+  <h2 id="addTitle">Add a Pi</h2>
+  <label class="field">Name or IP address<input id="addHost" placeholder="pi-4.local" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <span class="soft">The Pi becomes a slave of this master. If it is a master now, its own videos stay on it but are no longer used.</span></label>
+  <div class="actions"><button type="button" data-close>Cancel</button><button class="main" value="save">Add</button></div>
 </form></dialog>
 
 <dialog id="mainDialog" aria-labelledby="mainTitle"><form method="dialog">
@@ -107,8 +131,8 @@ async function put(url, body) {
   try {
     const r = await fetch(url, { method: "PUT", body: JSON.stringify(body || {}) });
     if (!r.ok) failed = (await r.json()).error;
-  } catch { failed = "The master is not answering."; }
-  refresh(true);
+  } catch { failed = "This Pi is not answering."; }
+  await refresh(true);
 }
 
 function drawScreen(s, name, n, i) {
@@ -122,11 +146,14 @@ function drawScreen(s, name, n, i) {
     text = live.message === "no video" ? (assigned ? "Waiting for the video" : "Ready") : live.message ? live.message[0].toUpperCase() + live.message.slice(1) : "Starting";
     if (assigned && live.message !== "loading") cls = "bad";
   }
+  const missing = assigned && !s.files[assigned];
+  if (missing) [text, cls] = ["This video is missing, upload it again", "bad"];
   const top = el("div");
-  top.append(el("span", "HDMI " + i), el("strong", n.online && live.file || assigned || "No video"));
+  top.append(el("div", "HDMI " + i, "soft"), el("strong", n.online && live.file || assigned || "No video"));
   tv.append(top, el("span", text, cls));
   sel.setAttribute("aria-label", `Video for ${title(s, name)}, HDMI ${i}`);
   sel.append(new Option("No video", ""), ...Object.keys(s.files).map(f => new Option(f, f)));
+  if (missing) sel.append(new Option(assigned + " (missing)", assigned));
   sel.value = assigned;
   sel.onchange = () => { const file = sel.value; sel.blur(); put("/api/assign", { node: name, index: i, file }); };
   box.append(tv, sel);
@@ -134,10 +161,11 @@ function drawScreen(s, name, n, i) {
 }
 
 function drawPi(s, name, n) {
-  const box = el("section", null, "pi"), top = el("div", null, "top"), head = el("div"), actions = el("div", null, "actions");
-  const info = [name === s.master ? "Master" : "", title(s, name) !== name ? name : ""].filter(Boolean).join(", ");
-  head.append(el("h3", title(s, name)), el("span", n.online ? "Online" : "Offline", n.online ? "good" : "bad"));
-  if (info) head.append(el("span", " · " + info, "soft"));
+  const box = el("section", null, "pi"), about = el("div", null, "about"), actions = el("div", null, "actions");
+  about.append(el("h3", title(s, name)), el("span", n.online ? "Online" : "Offline", n.online ? "good" : "bad"),
+    el("span", name === s.master ? "Master" : "Slave", "soft"));
+  if (title(s, name) !== name) about.append(el("span", name, "soft"));
+  if (n.ip) about.append(el("span", n.ip, "soft"));
   if (!n.online) {
     const b = control("button", "remove " + name, "Remove");
     b.onclick = () => put("/api/forget", { node: name }); actions.append(b);
@@ -145,8 +173,8 @@ function drawPi(s, name, n) {
   const edit = control("button", "edit " + name, "Edit");
   edit.setAttribute("aria-label", "Edit " + title(s, name));
   edit.onclick = () => openPi(name); actions.append(edit);
-  top.append(head, actions); box.append(top);
-  if (n.problem) box.append(el("p", n.problem, "bad"));
+  if (n.problem) about.append(el("span", n.problem, "bad"));
+  about.append(actions); box.append(about);
 
   // Show ports that have a screen or a video. Empty and turned off ports stay out of the way.
   const { off } = piSettings(s, name), row = el("div", null, "screens");
@@ -165,6 +193,8 @@ function draw(s) {
     .map(f => s.files[f]).filter(Boolean);
   if (used.length && Math.max(...used.map(f => f.duration)) - Math.min(...used.map(f => f.duration)) > 0.05)
     notes.push("The videos have different lengths, so they won't restart at the same moment.");
+  if (s.moving) notes.push(`${title(s, s.moving)} is becoming the master. Nothing can be changed until that is done, and the screens go black for a moment.`);
+  if (s.trouble) notes.push(s.trouble);
   if (failed) notes.push(failed);
   if ($("notice").textContent !== notes.join(" ")) $("notice").textContent = notes.join(" ");
   $("summary").textContent = `${nodes.filter(([, n]) => n.online).length} of ${nodes.length} Pis online`;
@@ -186,11 +216,37 @@ function draw(s) {
   if (focused) [...document.querySelectorAll("[data-key]")].find(e => e.dataset.key === focused)?.focus({ preventScroll: true });
 }
 
+// ---- the page of a slave
+let slave = null;
+function drawSlave(s) {
+  slave = s;
+  document.title = s.name + " - pisync";
+  $("slaveName").textContent = s.name;
+  $("slaveText").textContent = s.online ? `Slave of ${s.master}, connected` : `Slave of ${s.master}, which is not answering`;
+  $("slaveText").className = s.online ? "soft" : "bad";
+  const problem = [s.problem, failed].filter(Boolean).join(" ");
+  if ($("slaveProblem").textContent !== problem) $("slaveProblem").textContent = problem;
+  $("openMaster").hidden = !(s.online && s.address);
+  $("masterLink").href = `http://${s.address}:${s.port}/`;
+  $("claimText").textContent = s.online
+    ? "Copies all videos and settings from the current master, which then becomes a slave. The other Pis follow by themselves."
+    : "The master can't be reached, so only the settings and the videos that play on this Pi are kept. Upload the others again and add the other Pis on the dashboard.";
+}
+$("followForm").onsubmit = e => { e.preventDefault(); put("/api/setup", { role: "slave", hosts: [$("followHost").value] }); };
+$("claim").onclick = () => confirm(`Make ${slave.name} the master?\n\n${$("claimText").textContent}`) && put("/api/setup", { role: "master" });
+
 async function refresh(force) {
   const busy = () => force !== true && (pressing || document.activeElement?.dataset?.key?.startsWith("screen "));
   if (busy()) return;
-  try { const r = await fetch("/api/overview"), s = await r.json(); if (!busy()) draw(s); }
-  catch { $("notice").textContent = "The master is not answering."; }
+  try {
+    let r = await fetch("/api/overview");
+    const isSlave = r.status === 404;
+    if (isSlave) r = await fetch("/api/node");
+    const s = await r.json();
+    if (busy()) return;
+    $("dashboard").hidden = isSlave; $("slave").hidden = !isSlave;
+    if (isSlave) { document.querySelectorAll("dialog[open]").forEach(d => d.close("")); drawSlave(s); } else draw(s);
+  } catch { $("notice").textContent = $("slaveProblem").textContent = "This Pi is not answering."; }
 }
 // Don't redraw between pressing and releasing a button, or the click gets lost.
 addEventListener("pointerdown", () => pressing = true);
@@ -210,6 +266,10 @@ function openPi(name) {
     if (live[i]?.connected != null) label.append(el("span", live[i].connected ? "Screen connected" : "Nothing connected", "soft"));
     return label;
   }));
+  const isMaster = name === state.master;
+  $("promote").hidden = isMaster; $("promote").disabled = !state.nodes[name]?.online || !!state.moving;
+  $("piRoleText").textContent = isMaster ? "This Pi is the master. To change that, edit the Pi that should take over."
+    : "This Pi is a slave. As master, it stores all videos and runs this dashboard.";
   $("piDialog").returnValue = ""; $("piDialog").showModal();
 }
 $("piDialog").onclose = () => {
@@ -217,6 +277,12 @@ $("piDialog").onclose = () => {
   const off = [...$("piPorts").querySelectorAll("input")].flatMap((b, i) => b.checked ? [] : [i]);
   put("/api/pi", { node: editing, label: $("piLabel").value, off });
 };
+$("promote").onclick = () => {
+  const text = `Make ${title(state, editing)} the master?\n\nIt first copies all videos and settings, which can take a few minutes. Then this dashboard moves to http://${state.nodes[editing].ip}:${location.port || 80} and ${title(state, state.master)} becomes a slave.`;
+  if (confirm(text)) { $("piDialog").close(""); put("/api/promote", { node: editing }); }
+};
+$("addPi").onclick = () => { $("addHost").value = ""; $("addDialog").returnValue = ""; $("addDialog").showModal(); };
+$("addDialog").onclose = () => { if ($("addDialog").returnValue === "save" && $("addHost").value.trim()) put("/api/add", { host: $("addHost").value }); };
 $("settings").onclick = () => {
   if (!state) return;
   const sel = $("hwdec");
@@ -247,9 +313,9 @@ async function sendAll(list) {
 $("add").onclick = () => $("pick").click();
 $("pick").onchange = async e => { await sendAll(e.target.files); e.target.value = ""; };
 const dragging = e => e.dataTransfer?.types.includes("Files");
-addEventListener("dragover", e => { if (dragging(e)) { e.preventDefault(); document.body.classList.add("drop"); } });
+addEventListener("dragover", e => { if (dragging(e)) { e.preventDefault(); if (!$("dashboard").hidden) document.body.classList.add("drop"); } });
 addEventListener("dragleave", e => { if (!e.relatedTarget) document.body.classList.remove("drop"); });
-addEventListener("drop", e => { if (dragging(e)) { e.preventDefault(); document.body.classList.remove("drop"); sendAll(e.dataTransfer.files); } });
+addEventListener("drop", e => { if (dragging(e)) { e.preventDefault(); document.body.classList.remove("drop"); if (!$("dashboard").hidden) sendAll(e.dataTransfer.files); } });
 
 refresh(true); setInterval(refresh, 2000);
 </script>
