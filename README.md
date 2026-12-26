@@ -3,6 +3,12 @@
 Plays a different video on every screen, in sync, on several Raspberry Pis with one or two screens each.
 You manage everything on the master's web page. The slaves copy their videos and settings from it.
 
+![The dashboard, with a live preview of every screen](docs/dashboard.png)
+
+Four screens on three Pis, all in sync:
+
+![Four screens, each with its own video or photo](docs/screens.jpg)
+
 ## Install
 
 1. With Raspberry Pi Imager, put **Raspberry Pi OS Lite (64-bit)** on each card. Give each Pi its own
@@ -19,6 +25,8 @@ run in sync. Delete it on the web page when you're done, or Pis you add later wi
 [Convert your videos](#convert-videos), upload them there and pick one for each screen. The Pis start by themselves after a power cut.
 
 ## Find the web page
+
+<img src="docs/startup.png" alt="A screen at startup, with a QR code and the address of the web page" width="480">
 
 When a Pi starts, each screen shows a QR code and the address of the web page for 30 seconds, for example
 `http://192.168.1.20:8080`. Scan it with a phone on the same network. Every Pi shows the master's page, because
@@ -66,6 +74,8 @@ Everything is on the web page, and changes apply right away:
 - **Video decoding**: under **Settings**. Try another option if videos stutter or stay black.
 
 ## Playlists, photos and schedule
+
+![Playlists and the schedule on the dashboard](docs/schedule.png)
 
 - **Playlist**: several videos and photos in a row. Pick it for a screen like a video. Screens with the same playlist, or
   with playlists of the same total length, stay in sync. Expect a very short hitch when one video changes to the next.
