@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Dynexs
+# SPDX-License-Identifier: AGPL-3.0-only
 # Simulates three Pis with four screens on a PC. See "Try it on your PC" in the README.
 FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \

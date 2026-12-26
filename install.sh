@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (C) 2026 Dynexs
+# SPDX-License-Identifier: AGPL-3.0-only
 # Run as your normal user on Raspberry Pi OS Lite (64-bit):
 #   bash install.sh master
 #   bash install.sh slave pi-master.local

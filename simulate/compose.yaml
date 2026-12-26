@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Dynexs
+# SPDX-License-Identifier: AGPL-3.0-only
 # See "Try it on your PC" in the README.
 name: pisync
 x-pi: &pi

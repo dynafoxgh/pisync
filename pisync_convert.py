@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Dynexs
+# SPDX-License-Identifier: AGPL-3.0-only
 """Converts videos for pisync: H.264, 1080p, 30 fps, no sound, all the same length.
 
 Window:        python pisync_convert.py

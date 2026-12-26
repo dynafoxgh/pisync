@@ -1,9 +1,15 @@
 <!DOCTYPE html>
+<!-- Copyright (C) 2026 Dynexs. SPDX-License-Identifier: AGPL-3.0-only -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>pisync</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230c0e12'/%3E%3Cpath fill='%23fff' d='M11 15h19v34H11a4 4 0 0 1-4-4V19a4 4 0 0 1 4-4zM34 15h19a4 4 0 0 1 4 4v26a4 4 0 0 1-4 4H34z'/%3E%3Cpath fill='%230c0e12' d='M23 21v22l21-11z'/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<meta name="apple-mobile-web-app-title" content="pisync">
+<meta name="theme-color" content="#0c0e12">
 <style>
   /* Same look as the startup screen: near black, white text, no decoration. */
   :root {
@@ -30,6 +36,7 @@
   :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
   button:disabled { opacity: .5; cursor: default; }
 
+  .brand { display: flex; align-items: center; gap: 14px; } .mark { width: 46px; height: 46px; margin: 0 0 0 -5px; flex-shrink: 0; }
   #notice { margin-top: 20px; padding: 10px 14px; border: 1px solid var(--bad); border-radius: 4px; }
   #notice:empty, #info:empty { display: none; }
   #info, #open { margin-top: 16px; } #clockWarning { margin-bottom: 14px; }
@@ -58,6 +65,8 @@
   #slave form { width: 100%; }
 
   #login { max-width: 340px; margin: 14vh auto 0; display: grid; gap: 24px; } #login .main { width: 100%; }
+
+  footer { margin-top: 56px; } #login:not([hidden]) ~ footer { text-align: center; }
 
   dialog { color: inherit; background: var(--raised); border: 1px solid var(--edge); border-radius: 6px; padding: 24px; width: min(500px, calc(100% - 32px)); }
   dialog::backdrop { background: rgb(0 0 0 / .65); }
@@ -101,7 +110,7 @@
 
 <div id="dashboard" hidden>
 <header>
-  <div><h1>pisync</h1><p id="summary" class="soft">Connecting</p></div>
+  <div class="brand"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><path fill="currentColor" d="M11 15h19v34H11a4 4 0 0 1-4-4V19a4 4 0 0 1 4-4zM34 15h19a4 4 0 0 1 4 4v26a4 4 0 0 1-4 4H34z"/><path fill="var(--page)" d="M23 21v22l21-11z"/></svg><div><h1>pisync</h1><p id="summary" class="soft">Connecting</p></div></div>
   <div class="actions"><button id="settings">Settings</button><button id="restart">Restart all together</button></div>
 </header>
 <p id="open" class="soft" hidden>No password is set, so anyone on this network can change everything here. <button class="link" id="openPassword">Set a password</button></p>
@@ -129,6 +138,10 @@
 <div id="files" class="list"></div>
 <p id="free" class="soft"></p>
 </div>
+
+<footer class="soft">pisync, &copy; 2026 Dynexs. Free software without warranty, under the
+  <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">AGPL-3.0</a>.
+  <a href="https://github.com/dynafoxgh/pisync" target="_blank" rel="noopener">Source code</a></footer>
 
 <dialog id="piDialog" aria-labelledby="piTitle"><form method="dialog">
   <h2 id="piTitle"></h2>

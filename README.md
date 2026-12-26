@@ -1,3 +1,5 @@
+<img src="docs/icon.svg" alt="" width="80">
+
 # pisync
 
 Plays a different video on every screen, in sync, on several Raspberry Pis with one or two screens each.
@@ -158,3 +160,10 @@ Turning screens, health and rebooting only work on a real Pi. The addresses in t
 - Set a [password](#password), and don't open the web page to the internet.
 - If the master is off, the slaves keep playing and slowly drift. They line up again when it returns.
 - Logs: `journalctl -t pisync -f`
+
+## License
+
+Copyright (C) 2026 Dynexs. pisync is free software under the [GNU Affero General Public License, version 3](LICENSE) (AGPL-3.0-only). It comes without any warranty.
+
+You may use, change and share it, also commercially. If you share it, or let others use your changed version over a network, you must offer them its source code under the same license.
+If you run a changed version, point the "Source code" link at the bottom of `index.html` to your own source.

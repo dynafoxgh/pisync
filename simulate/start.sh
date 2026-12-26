@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (C) 2026 Dynexs
+# SPDX-License-Identifier: AGPL-3.0-only
 # start.sh screens                      shows the simulated screens in the browser
 # start.sh <role> <master> <ports>      runs one Pi
 export DISPLAY=:1 PATH="/sim:$PATH"

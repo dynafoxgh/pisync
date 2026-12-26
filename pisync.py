@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Dynexs
+# SPDX-License-Identifier: AGPL-3.0-only
 """pisync - synced video playback on several Raspberry Pis, one or two screens each.
 
 The same program runs on every Pi. The master also runs the dashboard, stores
@@ -9,6 +11,7 @@ role. Only the Python standard library is used.
     pisync.py --version         show the version
     pisync.py reset-password    remove a forgotten password; run it on the master
 """
+import base64
 import bisect
 import functools
 import hashlib
@@ -360,6 +363,18 @@ def info_card(url, lines, width, height):
                    + " ".join(squares) + "{\\p0}")
     out.append(text(top + 465, 42, "FFFFFF", lines[0]))
     out += [text(top + 520 + 38 * i, 25, "BDB2AA", line) for i, line in enumerate(lines[1:])]
+
+    # The logo of docs/icon.svg with the name, at the bottom. Drawn in eighths of a unit (p4).
+    def shape(x, y, color, points):
+        path = " ".join(v if v.isalpha() else str(round(float(v) * 8 * 0.76)) for v in points.split())
+        return (f"{{\\an7\\pos({x},{y})\\bord0\\shad0\\1c&H{color}&\\1a&H00&\\p4}}{path}{{\\p0}}")
+
+    x, y = width // 2 - 62, height - 58
+    out.append(shape(x, y, "FFFFFF", "m 4 0 l 23 0 23 34 4 34 b 2 34 0 32 0 30 l 0 4 b 0 2 2 0 4 0 "
+                                     "m 27 0 l 46 0 b 48 0 50 2 50 4 l 50 30 b 50 32 48 34 46 34 l 27 34"))
+    out.append(shape(x + 12, y + 5, "120E0C", "m 0 0 l 0 22 21 11"))
+    out.append(f"{{\\an4\\pos({x + 50},{y + 13})\\bord0\\shad0\\1c&HFFFFFF&\\1a&H00&"
+               f"\\fnDejaVu Sans\\fs26}}pisync")
     return "\n".join(out)
 
 
@@ -782,6 +797,33 @@ def clean_schedule(rules):
     return clean
 
 
+# The icon for the home screen of a phone, 192x192. Here, so that an update brings it along.
+ICON = base64.b64decode("""
+iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAMAAABlApw1AAAACXBIWXMAAAAAAAAAAQCEeRdzAAADAFBMVEUMDhJJSk2FhojCw8T/
+////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////
+//8A/wD8qh6eAAABAHRSTlP/////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////
+//////////////////////////////////////////////////////////////8AU/cHJQAAAf9JREFUeJzt3AtOw0AMRdEk0/2v
+GYUC6ieQ2n7q+KF7F+CZo1RKWoYsCxERERERERERERERERERERH9j9Z1jEu620n5KWPb0tsvbF4H2MsR1tqiSkCKsFXXlALigvr+
+tYDLGgTUVxQDggLBBVADxrsvgBoQugSKCwDgschnqHgLuzYToFhPDrj8tlsAL6wnHwgguJ58IIDgevKBYsB2dOdzAhzeu70ABwQ3
+wBPBD/BAcATcETwBNwRXwA/BF/BFcAZ8ErwBy/1PmoaA2kAAAAAA0I6W/9T3boD8Dw7vBwgIswFlwnzAcvjl3wlQI7QAVD5HTQB5
+QhtAltAIkCO0AmQIzQBxQjtAlNAQECO0BEQITQGv35y7Al4+GdYTEDjY1hEQOpfXDxA8VtgOYH4jM3+UMH+Yy52pbQPIHgluAsif
+aG4BqBzIbgConSefDlAeh58AqG5/MqC+fX5eL41W7B8AAAAAIqPXURk4HbDft4wB19uuLeD7qcEVYH7oz/zYpfnB14dHZjfA0xO/
+F+DgC4sT4PD7lhPgdD35QADB9eQDAQTXkw8EEFxPPvAk+3+IbgmIvBuj/FqSPQB/zDtN8RkSA2JvV1FcAjEgtH+JQAuY8HobKWDG
+C4aUgOjLeSQEHWDk9r8TtvkvCRtrevtERERERERERERERERERERE1KwPH4vAj1iIQlcAAAAASUVORK5CYII=
+""")
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     disable_nagle_algorithm = True
@@ -858,6 +900,8 @@ class Handler(BaseHTTPRequestHandler):
         path = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
         if path == "/":
             self.reply((HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
+        elif path == "/icon.png":
+            self.reply(ICON, "image/png")
         elif path == "/api/node":
             login = self.allowed()
             self.reply({"name": CFG["name"], "role": CFG["role"], "login": login,
