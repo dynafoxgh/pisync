@@ -117,6 +117,9 @@ and reboot. It keeps the role and settings:
 
     curl -fsSL https://raw.githubusercontent.com/dynafoxgh/pisync/main/install.sh | bash
 
+To see which [release](https://github.com/dynafoxgh/pisync/releases) a Pi has, run `python3 ~/pisync-app/pisync.py --version`.
+The code behind it also changes between releases.
+
 ## Convert videos
 
 All videos should be H.264, 1080p, 30 fps or lower, and exactly the same length. `pisync_convert.py` does

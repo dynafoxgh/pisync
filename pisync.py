@@ -38,10 +38,13 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 APP_FILES = ("pisync.py", "index.html")
+RELEASE = "0.9.1"   # the same as the tag on GitHub, without the v
+# Differs for every change, also between releases. The Pis compare this one.
 VERSION = hashlib.sha256(b"".join(
     (HERE / f).read_bytes().replace(b"\r\n", b"\n") for f in APP_FILES)).hexdigest()[:8]
 if "--version" in sys.argv:
-    sys.exit(print(VERSION))
+    # install_app() runs a new version from the folder "update", and wants only the code.
+    sys.exit(print(VERSION if HERE.name == "update" else f"{RELEASE} ({VERSION})"))
 
 os.umask(0o077)     # the settings hold the key that the Pis use between them
 RESET_PASSWORD = "reset-password" in sys.argv

@@ -36,6 +36,7 @@ piped slave pi-master.local
 is "slave" "$(value role) $(value master)" "slave pi-master.local"
 cmp /repo/pisync.py pisync-app/pisync.py
 cmp /repo/index.html pisync-app/index.html
+is "version" "$(python3 pisync-app/pisync.py --version | sed -E 's/^[0-9]+\.[0-9]+\.[0-9]+ \([0-9a-f]{8}\)$/fine/')" fine
 is "no test video on a slave" "$(ls pisync-data/media 2>/dev/null)" ""
 is "nothing left in /tmp" "$(ls -d /tmp/tmp.* 2>/dev/null)" ""
 is "sudo rule" "$(sudo stat -c '%a %U' /etc/sudoers.d/pisync)" "440 root"
