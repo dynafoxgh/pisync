@@ -33,6 +33,9 @@ To change the time, add `"info_seconds": 10` to `~/pisync-data/config.json` (0 t
 - **Make another Pi the master**: on the dashboard, click **Edit** on that Pi and then **Make this Pi the master**. It copies
   all videos and settings first. Then the old master becomes a slave, and the other Pis follow by themselves, also when
   they were off. The dashboard moves to the new master's address.
+- **Let a Pi run on its own**: click **Edit** on that Pi and then **Run on its own**. It leaves the group and becomes a
+  separate master with its own dashboard. It keeps its screens, videos, schedule and password, and the other Pis stay as
+  they are. This also works on the Pi's own page, `http://<its ip>:8080`, for example when the master is off.
 - **Turn a master into a slave**, or connect a new Pi: on the dashboard of the master you keep, click **Add a Pi** and
   enter its name or IP address. Its own videos stay on it, but are no longer used.
 - **The master is broken**: open `http://<ip of a slave>:8080` and click **Make this Pi the master**, then bring over the other
@@ -51,6 +54,10 @@ Everything is on the web page, and changes apply right away:
   without a screen is skipped. To leave a connected screen unused, click **Edit** on that Pi and untick its port.
 - **Names**: **Edit** also lets you give each Pi a clear name, such as "Front window".
 - **Turned screens**: for a screen that hangs upright, choose under **Edit** how it was turned.
+- **Previews**: every few seconds a small picture of what each screen plays. **Hide previews** turns them off in your
+  browser. The Pis only make them while someone has the dashboard open.
+- **Export and import**: under **Settings** you can save the screens, playlists, schedule and names in a file, and go back
+  to it later. Videos and the password are not in it. Videos that are gone play again once you upload them under the same name.
 - **Identify** shows on each screen which Pi and port it is, with the QR code.
 - **Backup**: one slave keeps a copy of all videos, by default the first one that connects. Change it under **Settings**.
 - **Health**: under each Pi you see its temperature and free space, and a warning if it gets too little power or too hot.
@@ -62,6 +69,8 @@ Everything is on the web page, and changes apply right away:
 
 - **Playlist**: several videos and photos in a row. Pick it for a screen like a video. Screens with the same playlist, or
   with playlists of the same total length, stay in sync. Expect a very short hitch when one video changes to the next.
+- **Different lengths**: normally each screen repeats its own video, so they no longer start at the same moment. Under
+  **Settings** you can let shorter ones wait on their last frame or on black, until the longest one on any screen ends.
 - **Photos**: JPG, PNG or WebP. In a playlist you choose how many seconds each one shows.
 - **Schedule**: plays something else, or turns screens off, on the days and times you choose. If rules overlap, the upper
   one counts. All Pis use the master's clock, in the time zone you pick under **Settings**, such as Europe/Brussels.

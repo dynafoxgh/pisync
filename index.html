@@ -42,6 +42,8 @@
   .screen { min-width: 0; max-width: 400px; } .screen select { width: 100%; margin-top: 8px; }
   .tv { min-height: 124px; background: var(--raised); border: 1px solid var(--line); border-radius: 4px; padding: 12px 14px;
         display: flex; flex-direction: column; justify-content: space-between; }
+  .tv .picture { margin: -12px -14px 10px; aspect-ratio: 16/9; background: #000; border-radius: 3px 3px 0 0; overflow: hidden; }
+  .tv .picture img { display: block; width: 100%; height: 100%; object-fit: contain; }
   .tv strong { font-weight: 400; overflow: hidden; overflow-wrap: anywhere; line-height: 1.35;
                display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 
@@ -94,6 +96,7 @@
     <form id="followForm"><label class="field">Name or IP address of the master<input id="followHost" placeholder="pi-master.local" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
       <div class="actions"><button>Follow this master</button></div></form></section>
   <section><h2>Make this Pi the master</h2><p id="claimText" class="soft"></p><button id="claim">Make this Pi the master</button></section>
+  <section><h2>Run on its own</h2><p id="aloneText" class="soft">This Pi leaves the group and becomes a separate master with its own dashboard. It keeps what it plays now. The other Pis stay as they are.</p><button id="alone">Run this Pi on its own</button></section>
 </div>
 
 <div id="dashboard" hidden>
@@ -110,7 +113,7 @@
   <div id="waiting" class="list"></div>
 </div>
 
-<div class="bar"><h2>Screens</h2><div class="actions"><button id="identifyAll">Identify all</button><button id="addPi">Add a Pi</button></div></div>
+<div class="bar"><h2>Screens</h2><div class="actions"><button id="previews"></button><button id="identifyAll">Identify all</button><button id="addPi">Add a Pi</button></div></div>
 <div id="nodes"></div>
 
 <div class="bar"><h2>Playlists</h2><button id="addPlaylist">New playlist</button></div>
@@ -132,7 +135,7 @@
   <label class="field">Name on this page<input id="piLabel" maxlength="40" autocomplete="off"></label>
   <fieldset><legend>Use these ports</legend><div id="piPorts"></div>
     <p class="soft">Ports without a screen are skipped automatically.</p></fieldset>
-  <div class="part"><span id="piRoleText" class="soft"></span><button type="button" id="promote">Make this Pi the master</button></div>
+  <div class="part"><span id="piRoleText" class="soft"></span><div class="actions"><button type="button" id="promote">Make this Pi the master</button><button type="button" id="split">Run on its own</button></div></div>
   <div class="part" id="piPower"><div class="actions"><button type="button" id="reboot">Reboot</button><button type="button" id="shutdown">Shut down</button></div></div>
   <p class="bad error" role="alert"></p>
   <div class="actions"><button type="button" data-close>Cancel</button><button class="main">Save</button></div>
@@ -155,6 +158,11 @@
     <option value="auto-safe">Let the player choose</option>
     <option value="no">Software</option>
   </select><span class="soft">Try another one if videos stutter or stay black. This applies to every Pi.</span></label>
+  <label class="field">Videos shorter than the longest one<select id="wait">
+    <option value="">Start again right away</option>
+    <option value="freeze">Wait on the last frame</option>
+    <option value="black">Wait on black</option>
+  </select><span class="soft">With waiting, all screens start again together when the longest video or playlist ends.</span></label>
   <label class="field">Time zone<select id="timezone"></select><span class="soft">Used by the schedule on every Pi. Summer time is automatic.</span></label>
   <label class="field">Backup<select id="backup"></select>
     <span class="soft">This Pi keeps a copy of all videos, so it can take over completely if the master breaks.</span></label>
@@ -162,6 +170,9 @@
     <div class="actions"><button type="button" id="password"></button><button type="button" id="logout">Log out</button></div></div>
   <div class="part"><span class="soft" id="updateText"></span>
     <input type="file" id="updatePick" accept=".zip" hidden><button type="button" id="update">Choose update file</button></div>
+  <div class="part"><span class="soft">Save the screens, playlists, schedule and names in a file, or go back to one. Videos and the password are not in it.</span>
+    <div class="actions"><button type="button" id="export">Export settings</button><button type="button" id="import">Import settings</button></div>
+    <input type="file" id="importPick" accept=".json" hidden></div>
   <div class="part"><button type="button" id="rebootAll">Reboot all Pis</button></div>
   <p class="bad error" role="alert"></p>
   <div class="actions"><button type="button" data-close>Cancel</button><button class="main">Save</button></div>
@@ -276,9 +287,50 @@ function screenStatus(s, n, live, wanted, rule) {
   }
   const m = live.message;
   if (!m) return ["Starting", ""];
+  if (m === "waiting") return ["Waiting for the longest video", "good"];
   if (m === "no video") return wanted ? ["Waiting for the file", "bad"] : ["Ready", ""];
   return [m[0].toUpperCase() + m.slice(1), m === "playing" ? "good" : !wanted || m === "loading" ? "" : "bad"];
 }
+
+// Previews. The pictures stay the same elements in every redraw, so they don't flicker.
+let previews = localStorage.getItem("previews") !== "off";
+const pictures = new Map();
+function pictureOf(name, i, label) {
+  const key = `${name} ${i}`;
+  let p = pictures.get(key);
+  if (!p) {
+    p = { box: el("div", null, "picture"), img: el("img"), url: "", at: 0, busy: false,
+      from: `/api/preview?node=${encodeURIComponent(name)}&index=${i}` };
+    p.img.hidden = true; p.box.append(p.img); pictures.set(key, p);
+  }
+  p.img.alt = `What ${label}, HDMI ${i} shows now`;
+  return p.box;
+}
+async function loadPicture(p) {
+  p.busy = true;
+  try {
+    const r = await fetch(p.from), old = p.url;
+    p.url = r.ok ? URL.createObjectURL(await r.blob()) : "";
+    if (p.url) { p.img.src = p.url; await p.img.decode().catch(() => {}); }
+    p.img.hidden = !p.url;
+    if (old) URL.revokeObjectURL(old);
+  } catch { p.img.hidden = true; }
+  p.at = Date.now(); p.busy = false;
+}
+// Only while someone looks at them, as each picture is a bit of work for a Pi.
+setInterval(() => {
+  if (!previews || document.hidden || $("dashboard").hidden) return;
+  for (const p of pictures.values()) {
+    const r = p.box.getBoundingClientRect();
+    if (p.box.isConnected && !p.busy && Date.now() - p.at > 5000 && r.bottom > 0 && r.top < innerHeight) loadPicture(p);
+  }
+}, 500);
+function drawPreviewButton() { $("previews").textContent = previews ? "Hide previews" : "Show previews"; }
+$("previews").onclick = () => {
+  previews = !previews; localStorage.setItem("previews", previews ? "on" : "off");
+  drawPreviewButton(); refresh(true);
+};
+drawPreviewButton();
 
 function drawScreen(s, name, n, i) {
   const live = (n.screens || [])[i] || {}, assigned = (s.screens[name] || [])[i] || "", rule = activeRule(s, name, i);
@@ -292,6 +344,7 @@ function drawScreen(s, name, n, i) {
   tv.append(top, el("span", text, cls || "soft"));
   fillChoices(sel, s, [new Option("Nothing", "")], assigned);
   sel.onchange = () => { const file = sel.value; sel.blur(); put("/api/assign", { node: name, index: i, file }); };
+  if (previews && n.online && live.file) tv.prepend(pictureOf(name, i, title(s, name)));
   box.append(tv, sel);
   return box;
 }
@@ -348,8 +401,8 @@ function draw(s) {
   document.title = "pisync";
   const focused = document.activeElement?.dataset?.key, notes = [], nodes = Object.entries(s.nodes);
   const lengths = usedRefs(s).map(ref => refLength(s, ref)).filter(Boolean);     // a single photo has no length
-  if (lengths.length && Math.max(...lengths) - Math.min(...lengths) > 0.05)
-    notes.push("The videos or playlists on the screens have different lengths, so they won't restart at the same moment.");
+  if (!s.wait && lengths.length && Math.max(...lengths) - Math.min(...lengths) > 0.05)
+    notes.push("The videos or playlists on the screens have different lengths, so they won't start again at the same moment. Under Settings you can let the shorter ones wait.");
   if (s.moving) notes.push(`${title(s, s.moving)} is becoming the master. Nothing can be changed until that is done, and the screens go black for a moment.`);
   if (s.trouble) notes.push(s.trouble);
   if (failed) notes.push(failed);
@@ -420,6 +473,7 @@ function drawSlave(s) {
 }
 $("followForm").onsubmit = e => { e.preventDefault(); put("/api/setup", { role: "slave", hosts: [$("followHost").value] }); };
 $("claim").onclick = () => confirm(`Make ${slave.name} the master?\n\n${$("claimText").textContent}`) && put("/api/setup", { role: "master" });
+$("alone").onclick = () => confirm(`Let ${slave.name} run on its own?\n\n${$("aloneText").textContent}`) && put("/api/setup", { role: "alone" });
 
 // ---- which page to show
 function show(view) {
@@ -498,9 +552,9 @@ function openPi(name) {
     row.append(label, turn);
     return row;
   }));
-  $("promote").hidden = isMaster; $("promote").disabled = !n.online || !!state.moving;
+  $("promote").hidden = $("split").hidden = isMaster; $("promote").disabled = $("split").disabled = !n.online || !!state.moving;
   $("piRoleText").textContent = isMaster ? "This Pi is the master. To change that, edit the Pi that should take over."
-    : "This Pi is a slave. As master, it stores all videos and runs this dashboard.";
+    : "This Pi is a slave. It can take over as the master of all Pis, or leave the group and run on its own with a separate dashboard.";
   $("piPower").hidden = !n.online;
   open("piDialog");
 }
@@ -512,6 +566,11 @@ onSave("piDialog", () => {
 $("promote").onclick = () => {
   const text = `Make ${title(state, editing)} the master?\n\nIt first copies all videos and settings, which can take a few minutes. Then this dashboard moves to http://${state.nodes[editing].ip}:${location.port || 80} and ${title(state, state.master)} becomes a slave.`;
   if (confirm(text)) { $("piDialog").close(); put("/api/promote", { node: editing }); }
+};
+$("split").onclick = () => {
+  const name = title(state, editing), address = `http://${state.nodes[editing].ip}:${location.port || 80}`;
+  if (!confirm(`Let ${name} run on its own?\n\nIt leaves this dashboard and gets its own at ${address}. It keeps what it plays now${state.protected ? ", and the same password" : ""}. With Add a Pi you can bring it back.`)) return;
+  $("piDialog").close(); put("/api/split", { node: editing }, `${name} now runs on its own. Its dashboard is at ${address}.`);
 };
 $("reboot").onclick = () => {
   if (confirm(`Reboot ${title(state, editing)}? Its screens are black for about a minute.`)) { $("piDialog").close(); command(editing, "reboot", `${title(state, editing)} is rebooting.`); }
@@ -534,6 +593,7 @@ $("settings").onclick = () => {
   if (state.backup && !slaves.includes(state.backup)) slaves.push(state.backup);
   $("backup").replaceChildren(...(state.backup == null ? [new Option("Automatic, the first slave", "auto")] : []), new Option("No backup", ""), ...slaves.map(n => new Option(title(state, n), n)));
   $("backup").value = state.backup ?? "auto";
+  $("wait").value = state.wait || "";
   drawZones();
   $("passwordText").textContent = state.protected ? "This page has a password. It works on every Pi." : "This page has no password.";
   $("password").textContent = state.protected ? "Change password" : "Set a password";
@@ -560,7 +620,29 @@ async function drawZones() {
   sel.replaceChildren(new Option(`Same as the master (${zones.system.replaceAll("_", " ")})`, ""), ...groups.values());
   sel.value = picked;
 }
-onSave("mainDialog", () => change("/api/settings", { timezone: $("timezone").value, hwdec: $("hwdec").value, backup: $("backup").value === "auto" ? null : $("backup").value }));
+onSave("mainDialog", () => change("/api/settings", { timezone: $("timezone").value, wait: $("wait").value, hwdec: $("hwdec").value, backup: $("backup").value === "auto" ? null : $("backup").value }));
+$("export").onclick = async () => {
+  let r;
+  try { r = await fetch("/api/export"); } catch { }
+  if (!r?.ok) return problemIn("mainDialog", "The settings could not be exported.");
+  const data = await r.json(), a = el("a"), url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+  a.href = url; a.download = `pisync-settings-${data.exported.slice(0, 10)}.json`; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+};
+$("import").onclick = () => $("importPick").click();
+$("importPick").onchange = async e => {
+  const file = e.target.files[0];
+  let data = null;
+  try { data = JSON.parse(await file.text()); } catch { }
+  e.target.value = "";
+  if (data?.pisync !== 1) return problemIn("mainDialog", "This is not a file with pisync settings.");
+  if (!confirm(`Go back to the settings of ${data.exported}?\n\nThis replaces the screens, playlists, schedule and names you have now. Export those first if you may want them back.`)) return;
+  const error = await change("/api/import", data);
+  if (error) return problemIn("mainDialog", error);
+  $("mainDialog").close();
+  info = `The settings of ${data.exported} are back.`;
+  refresh(true);
+};
 $("restart").onclick = () => put("/api/restart");
 $("rebootAll").onclick = () => {
   if (confirm("Reboot all Pis? All screens are black for about a minute.")) { $("mainDialog").close(); command(null, "reboot", "All Pis are rebooting. This page comes back in about a minute."); }

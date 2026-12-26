@@ -23,6 +23,7 @@ import socket
 import statistics
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.parse
@@ -372,7 +373,7 @@ class Master:
         self.path = DATA / "settings.json"
         self.settings = {"screens": {}, "pis": {}, "hwdec": "v4l2m2m-copy", "playlists": {},
                          "schedule": [], "backup": None, "auth": None, "deleted": [],
-                         "timezone": "", "key": secrets.token_hex(16)}
+                         "timezone": "", "wait": "", "key": secrets.token_hex(16)}
         if self.path.exists():
             self.settings.update(json.loads(self.path.read_text()))
         self.save()     # keeps a new key
@@ -511,43 +512,59 @@ class Master:
 
     def set_playlist(self, pid, name, items):
         with self.lock:
-            files, clean = self.files(), []
-            for item in items:
+            playlist, files = clean_playlist(name, items), self.files()
+            for item in playlist["items"]:
                 if item["file"] not in files:
                     raise ValueError(f"{item['file']} does not exist.")
-                seconds = float(item.get("seconds") or 10)
-                if not 1 <= seconds <= 86400:
-                    raise ValueError("Show a photo for at least 1 second.")
-                clean.append({"file": item["file"], "seconds": seconds})
-            name = str(name).strip()[:40]
-            if not name or not 1 <= len(clean) <= 200:
-                raise ValueError("A playlist needs a name and at least one video or photo.")
+            if not playlist["items"]:
+                raise ValueError("A playlist needs at least one video or photo.")
             if pid is not None and pid not in self.settings["playlists"]:
                 raise ValueError("That playlist does not exist.")
             pid = pid or secrets.token_hex(4)
-            self.settings["playlists"][pid] = {"name": name, "items": clean}
+            self.settings["playlists"][pid] = playlist
             self.save()
             return pid
 
     def set_schedule(self, rules):
-        clean = []
         with self.lock:
-            for r in rules:
-                days = sorted({int(d) for d in r["days"]})
-                if not days or not set(days) <= set(range(7)):
-                    raise ValueError("Choose at least one day.")
-                if not all(re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(t)) for t in (r["from"], r["to"])):
-                    raise ValueError("Fill in both times.")
-                if r["play"] != OFF:
-                    self.check_ref(str(r["play"]))
-                screens = [[str(n), int(i)] for n, i in r["screens"]]
-                if any(i not in (0, 1) for _, i in screens):
-                    raise ValueError("bad screen")
-                clean.append({"days": days, "from": r["from"], "to": r["to"],
-                              "play": r["play"], "screens": screens})
-            if len(clean) > 100:
-                raise ValueError("That are too many rules.")
+            clean = clean_schedule(rules)
+            known = {r["play"] for r in self.settings["schedule"]}  # may be missing after an import
+            for r in clean:
+                if r["play"] != OFF and r["play"] not in known:
+                    self.check_ref(r["play"])
             self.settings["schedule"] = clean
+            self.save()
+
+    def export(self):
+        """The choices people made, without the videos, the password and the key."""
+        with self.lock:
+            return {"pisync": 1, "exported": time.strftime("%Y-%m-%d %H:%M", time.gmtime(local_time())),
+                    **{k: self.settings[k] for k in EXPORTED}}
+
+    def restore(self, data):
+        """Replaces the settings by an export. Checks everything before changing anything.
+        Videos may be missing: they play as soon as they are uploaded again."""
+        if not isinstance(data, dict) or data.get("pisync") != 1:
+            raise ValueError("This is not a file with pisync settings.")
+        try:
+            screens = {}
+            for node, pair in data["screens"].items():
+                if len(pair) != 2 or not all(ref is None or isinstance(ref, str) for ref in pair):
+                    raise ValueError
+                screens[node] = [ref or None for ref in pair]
+            new = {"screens": screens, "schedule": clean_schedule(data["schedule"]),
+                   "pis": {node: clean_pi(p["label"], p["off"], p.get("rotate") or [0, 0])
+                           for node, p in data["pis"].items()},
+                   "playlists": {str(pid): clean_playlist(p["name"], p["items"])
+                                 for pid, p in data["playlists"].items()}}
+            hwdec, backup, timezone = str(data["hwdec"]), data["backup"], str(data["timezone"])
+        except (KeyError, TypeError, AttributeError, ValueError):
+            raise ValueError("This file with settings is damaged.") from None
+        with self.lock:
+            if backup and (backup == CFG["name"] or backup not in self.nodes):
+                backup = self.settings["backup"]        # that Pi is not here
+            self.configure(hwdec, backup, timezone, data.get("wait", ""))   # checks these first
+            self.settings.update(new)
             self.save()
 
     def drop_ref(self, ref):
@@ -563,22 +580,18 @@ class Master:
             self.save()
 
     def configure_pi(self, node, label, off, rotate):
-        """label is the name shown on the web page, off the ports that stay unused."""
-        off = sorted({int(i) for i in off})
-        if not set(off) <= {0, 1}:
-            raise ValueError("bad screen")
-        rotate = [int(a) for a in rotate]
-        if len(rotate) != 2 or not set(rotate) <= {0, 90, 180, 270}:
-            raise ValueError("bad rotation")
         with self.lock:
-            self.settings["pis"][node] = {"label": str(label).strip()[:40], "off": off, "rotate": rotate}
+            self.settings["pis"][node] = clean_pi(label, off, rotate)
             self.save()
 
-    def configure(self, hwdec, backup, timezone):
+    def configure(self, hwdec, backup, timezone, wait):
+        """wait: what a short video does until the longest one ends."""
         if not re.fullmatch(r"[a-z0-9,-]{1,60}", hwdec):
             raise ValueError("bad decoding setting")
         if timezone and timezone not in all_zones():
             raise ValueError("That time zone does not exist.")
+        if wait not in (None, "", "freeze", "black"):
+            raise ValueError("bad choice for short videos")
         with self.lock:
             if backup and backup != self.settings["backup"] and (backup == CFG["name"] or backup not in self.nodes):
                 raise ValueError("Choose a slave for the copy.")
@@ -586,6 +599,8 @@ class Master:
             if timezone is not None:
                 self.settings["timezone"] = timezone
                 set_zone(timezone)
+            if wait is not None:
+                self.settings["wait"] = wait
             self.save()
 
     def delete(self, name):
@@ -656,6 +671,17 @@ class Master:
             log("moving the master failed:", repr(e))
             self.moving, self.trouble = None, f"{name} could not become the master: {e}"
 
+    def split(self, name):
+        """Lets a Pi leave this group and go on as its own master."""
+        with self.lock:
+            node = self.nodes.get(name)
+            if name == CFG["name"] or not node or time.monotonic() - node["seen"] > 8:
+                raise ValueError(f"{name} is not online as a slave.")
+        ask(node["ip"], "PUT", "/api/setup", {"role": "alone", "now": True}, timeout=60, key=self.settings["key"])
+        # It stops reporting to us in a moment. Don't wait for that, as the Pi itself may
+        # be waiting for our answer.
+        threading.Timer(1.5, self.forget, [name]).start()
+
     def add(self, host, password):
         """Makes the Pi at this address a slave of this one."""
         host = clean_host(host)
@@ -708,6 +734,52 @@ def clean_name(name):
     if not name:
         raise ValueError("bad file name")
     return name
+
+
+# What an export contains.
+EXPORTED = ("screens", "pis", "hwdec", "playlists", "schedule", "backup", "timezone", "wait")
+
+
+def clean_pi(label, off, rotate):
+    """label is the name shown on the web page, off the ports that stay unused."""
+    off = sorted({int(i) for i in off})
+    if not set(off) <= {0, 1}:
+        raise ValueError("bad screen")
+    rotate = [int(a) for a in rotate]
+    if len(rotate) != 2 or not set(rotate) <= {0, 90, 180, 270}:
+        raise ValueError("bad rotation")
+    return {"label": str(label).strip()[:40], "off": off, "rotate": rotate}
+
+
+def clean_playlist(name, items):
+    clean = []
+    for item in items:
+        seconds = float(item.get("seconds") or 10)
+        if not 1 <= seconds <= 86400:
+            raise ValueError("Show a photo for at least 1 second.")
+        clean.append({"file": str(item["file"]), "seconds": seconds})
+    name = str(name).strip()[:40]
+    if not name or len(clean) > 200:
+        raise ValueError("A playlist needs a name, and can have up to 200 videos and photos.")
+    return {"name": name, "items": clean}
+
+
+def clean_schedule(rules):
+    clean = []
+    for r in rules:
+        days = sorted({int(d) for d in r["days"]})
+        if not days or not set(days) <= set(range(7)):
+            raise ValueError("Choose at least one day.")
+        if not all(re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(t)) for t in (r["from"], r["to"])):
+            raise ValueError("Fill in both times.")
+        screens = [[str(n), int(i)] for n, i in r["screens"]]
+        if any(i not in (0, 1) for _, i in screens):
+            raise ValueError("bad screen")
+        clean.append({"days": days, "from": r["from"], "to": r["to"],
+                      "play": str(r["play"]), "screens": screens})
+    if len(clean) > 100:
+        raise ValueError("Use at most 100 rules.")
+    return clean
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -792,10 +864,14 @@ class Handler(BaseHTTPRequestHandler):
                         "protected": bool(self.security()[0]), **(self.node.info() if login else {})})
         elif path != "/api/time" and not self.allowed():
             self.refuse()
+        elif path == "/api/preview":
+            self.preview(urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query))
         elif not self.master:
             self.reply({"error": "this Pi is a slave"}, code=404)
         elif path == "/api/time":
             self.reply({"t": time.monotonic(), "wall": local_time()})
+        elif path == "/api/export":
+            self.reply(self.master.export())
         elif path == "/api/timezones":
             self.reply({"system": system_zone(), "zones": all_zones()})
         elif path == "/api/handover":       # everything the next master needs
@@ -814,6 +890,29 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.reply({"error": "not found"}, code=404)
 
+    def preview(self, query):
+        """A small picture of what a screen plays. The master asks the other Pis for theirs."""
+        index, name = int(query["index"][0]), query.get("node", [CFG["name"]])[0]
+        if name == CFG["name"]:
+            picture = self.node.preview(index)
+        else:
+            node = self.master and self.master.nodes.get(name)
+            picture = None
+            if node and time.monotonic() - node["seen"] < 8:
+                c = http.client.HTTPConnection(node["ip"], CFG["port"], timeout=10)
+                try:
+                    c.request("GET", f"/api/preview?index={index}", headers={"X-Pisync-Key": CFG.get("key", "")})
+                    r = c.getresponse()
+                    picture = r.read(2_000_000) if r.status == 200 else None
+                except (OSError, http.client.HTTPException):
+                    pass
+                finally:
+                    c.close()
+        if picture:
+            self.reply(picture, "image/jpeg")
+        else:
+            self.reply({"error": "no picture"}, code=404)
+
     def put(self):
         url = urllib.parse.urlsplit(self.path)
         size = int(self.headers["Content-Length"])
@@ -827,7 +926,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError(f"this Pi is a slave, upload to {CFG['master']}")
             self.master.check_not_moving()
             return self.upload(urllib.parse.parse_qs(url.query)["name"][0], size)
-        if size > 100_000:
+        if size > 2_000_000:
             raise ValueError("request too large")
         body = json.loads(self.rfile.read(size) or b"{}")
         if url.path == "/api/report":       # other Pis, checked by the master itself
@@ -845,12 +944,14 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/logout":
             return self.reply({"ok": True}, cookie="pisync=; Path=/; Max-Age=0")
         if not self.allowed():
-            if url.path != "/api/setup" or not body.get("password"):
+            if url.path != "/api/setup":
                 return self.refuse()
+            if not body.get("password"):
+                raise ValueError("That Pi has its own password. Fill it in to add the Pi.")
             if not right_password(auth, body["password"]):
                 raise ValueError("The password of that Pi is different.")
         if url.path == "/api/setup":
-            self.node.setup(body["role"], body.get("hosts") or [], body.get("key"))
+            self.node.setup(body["role"], body.get("hosts") or [], body.get("key"), body.get("now"))
             return self.reply({"ok": True})
         if not self.master:
             if url.path == "/api/takeover":
@@ -860,6 +961,8 @@ class Handler(BaseHTTPRequestHandler):
         self.master.check_not_moving()
         if url.path == "/api/promote":
             self.master.promote(str(body["node"]), self.node)
+        elif url.path == "/api/split":
+            self.master.split(str(body["node"]))
         elif url.path == "/api/add":
             self.master.add(body["host"], body.get("password") or "")
         elif url.path == "/api/password":
@@ -874,6 +977,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply({"ok": True, "id": pid})
         elif url.path == "/api/playlist-delete":
             self.master.delete_playlist(body["id"])
+        elif url.path == "/api/import":
+            self.master.restore(body)
         elif url.path == "/api/schedule":
             self.master.set_schedule(body["rules"])
         elif url.path == "/api/assign":
@@ -885,7 +990,8 @@ class Handler(BaseHTTPRequestHandler):
             self.master.configure_pi(str(body["node"]), body["label"], body["off"],
                                      body.get("rotate") or [0, 0])
         elif url.path == "/api/settings":
-            self.master.configure(str(body["hwdec"]), body.get("backup"), body.get("timezone"))
+            self.master.configure(str(body["hwdec"]), body.get("backup"), body.get("timezone"),
+                                  body.get("wait"))
         elif url.path == "/api/delete":
             self.master.delete(body["name"])
         elif url.path == "/api/forget":
@@ -1044,6 +1150,8 @@ class Player:
         self.buf = b""
         self.wanted = None      # a tuple of (path, seconds, is it a photo, id)
         self.item = None        # which one of those is on now, from 0
+        self.wait = ""          # what to do when done before the longest: "freeze" or "black"
+        self.cycle = 0          # seconds of the longest, or 0 to just repeat
         self.hwdec = "v4l2m2m-copy"
         self.epoch = 0.0
         self.error = None       # seconds away from where we should be
@@ -1056,6 +1164,11 @@ class Player:
         self.label = ""
         self.identify_until = 0
         self.waiting = False    # until this Pi is approved on the dashboard
+        self.picture_file = Path(tempfile.gettempdir()) / f"pisync-{CFG['name']}-{index}.jpg"
+        self.picture = None     # the last preview
+        self.picture_at = -99
+        self.picture_lock = threading.Lock()
+        self.picture_wanted, self.picture_done = threading.Event(), threading.Event()
         self.connected = connected(self.output)
         self.seen = -99         # when a screen was last connected
         self.card = None        # the startup information now on the screen
@@ -1189,7 +1302,38 @@ class Player:
             # The shortest side counts as 720, so it also fits on upright screens.
             w, h = round(w * 720 / min(w, h)), round(h * 720 / min(w, h))
             self.command("osd-overlay", id=1, format="ass-events", res_x=w, res_y=h,
-                         data=info_card(url, lines, w, h))
+                         data=info_card(url, lines, w, h), z=1)
+
+    def take_picture(self):
+        """Saves the current frame. Runs in between the sync steps, as only we talk to mpv."""
+        self.picture_wanted.clear()
+        self.picture_file.unlink(missing_ok=True)
+        self.command("screenshot-to-file", str(self.picture_file), "video")
+        self.picture_done.set()
+
+    def preview(self):
+        """A small JPEG of what is playing, at most one every few seconds. Called by the web page."""
+        if not self.wanted or self.message not in ("playing", "waiting"):
+            return None
+        with self.picture_lock:
+            if time.monotonic() - self.picture_at < 4:
+                return self.picture
+            self.picture_done.clear()
+            self.picture_wanted.set()
+            self.picture = None
+            try:
+                if self.picture_done.wait(3) and self.picture_file.exists():
+                    self.picture = subprocess.run(
+                        ["nice", "-n", "19", "ffmpeg", "-v", "error", "-i", str(self.picture_file), "-vf",
+                         "scale=480:480:force_original_aspect_ratio=decrease", "-q:v", "5", "-f", "mjpeg", "-"],
+                        capture_output=True, timeout=10, check=True).stdout
+            except (OSError, subprocess.SubprocessError) as e:
+                log(self.output, "no preview:", repr(e))
+            finally:
+                self.picture_wanted.clear()
+                self.picture_file.unlink(missing_ok=True)
+                self.picture_at = time.monotonic()
+            return self.picture
 
     def load(self, items):
         """Gives mpv the videos and photos to repeat."""
@@ -1198,22 +1342,44 @@ class Player:
         if not items:
             self.command("stop")
             return
-        self.command("set_property", "loop-file", "inf" if len(items) == 1 else "no")
-        self.command("set_property", "loop-playlist", "no" if len(items) == 1 else "inf")
+        self.command("set_property", "pause", False)
         for i, (path, _, _, _) in enumerate(items):
             # A photo stays until we go on, as only we know the time.
             self.command("loadfile", url=path, flags="append" if i else "replace",
                          options={"image-display-duration": "inf"})
 
-    def drift(self, starts, total):
+    def repeat(self, count, on):
+        """Lets mpv start again by itself, or stop at the last frame."""
+        self.command("set_property", "loop-file", "inf" if on and count == 1 else "no")
+        self.command("set_property", "loop-playlist", "inf" if on and count > 1 else "no")
+        self.command("set_property", "keep-open", "no" if on else "yes")
+
+    def cover(self, on):
+        """A black screen on top of the video, but below the startup information."""
+        self.command("osd-overlay", id=2, format="ass-events" if on else "none", res_x=1280, res_y=720,
+                     data=r"{\an7\pos(0,0)\bord0\shad0\1c&H000000&\1a&H00&\p1}m 0 0 l 1280 0 1280 720 0 720{\p0}"
+                     if on else "", z=0)
+
+    def start_again(self, count, moment):
+        """Gets the first frame ready, and starts it at the given moment."""
+        self.command("set_property", "pause", True)
+        self.command("set_property", "speed", 1.0)
+        if count > 1:
+            self.command("playlist-play-index", 0)
+        else:
+            self.command("seek", 0, "absolute+exact")
+        time.sleep(max(0, moment - self.link.now()))
+        self.command("set_property", "pause", False)
+
+    def drift(self, starts, period):
         """How far we are behind (+) or ahead (-). Median, as mpv reports whole frames."""
         samples = []
         for _ in range(7):
             item = self.command("get_property", "playlist-pos")
             pos = self.command("get_property", "time-pos")
             if pos is not None and item is not None and 0 <= item < len(starts):
-                e = (self.link.now() - self.epoch - starts[item] - pos) % total
-                samples.append(e - total if e > total / 2 else e)
+                e = (self.link.now() - self.epoch - starts[item] - pos) % period
+                samples.append(e - period if e > period / 2 else e)
             time.sleep(0.015)
         return statistics.median(samples) if samples else None
 
@@ -1250,15 +1416,23 @@ class Player:
         lead = 0.2              # how long a jump takes; learned from earlier jumps
         jumped_at = None
         loaded_at = 0
+        repeating = None        # does mpv start again by itself?
+        held = covered = False  # waiting for the longest video to end
         while not self.blocked():
             self.set_output()
             self.show_card()
+            if self.picture_wanted.is_set():
+                self.take_picture()
             wanted = self.wanted
             if self.hwdec != hwdec:
                 hwdec = self.hwdec
                 self.command("set_property", "hwdec", hwdec)
             if wanted != loaded:
                 loaded, jumped_at, self.error = wanted, None, None
+                repeating, held = None, False
+                if covered:
+                    self.cover(False)
+                    covered = False
                 loaded_at = time.monotonic()
                 self.load(wanted)
                 starts, total = [], 0
@@ -1279,7 +1453,47 @@ class Player:
                 time.sleep(0.5)
                 continue
 
-            now = (self.link.now() - self.epoch) % total
+            wait, period = self.wait, max(total, self.cycle)
+            waits = period > total + 0.05
+            if repeating != (not waits):
+                repeating = not waits
+                self.repeat(len(wanted), repeating)
+            now = (self.link.now() - self.epoch) % period
+            if waits and now >= total:
+                # Done. Stay on the last frame, or go black, until all screens start again.
+                self.error, self.message, jumped_at = None, "waiting", None
+                self.item, loaded_at = len(wanted) - 1, time.monotonic()
+                if covered != (wait == "black"):
+                    covered = wait == "black"
+                    self.cover(covered)
+                if not held:
+                    held = True
+                    time.sleep(0.1)     # it may be a few frames behind
+                    last, seconds, photo = len(wanted) - 1, wanted[-1][1], wanted[-1][2]
+                    if self.command("get_property", "playlist-pos") != last:
+                        self.command("playlist-play-index", last)
+                        time.sleep(0.5)
+                    if not photo and (self.command("get_property", "time-pos") or 0) < seconds - 0.5:
+                        self.command("seek", max(0, seconds - 0.2), "absolute+exact")
+                        self.command("set_property", "pause", False)
+                left = period - (self.link.now() - self.epoch) % period
+                if left > 0.8:
+                    time.sleep(min(0.3, left - 0.7))
+                elif left < period - total:         # not past the start yet
+                    ready = 0.5 if len(wanted) > 1 else 0.3
+                    moment = self.link.now() + left
+                    time.sleep(max(0, left - ready))
+                    self.start_again(len(wanted), moment)
+                    if covered:
+                        self.cover(False)
+                        covered = False
+                    held = False
+                continue
+            if held or covered:     # the choice or the longest video changed meanwhile
+                self.command("set_property", "pause", False)
+                if covered:
+                    self.cover(False)
+                held = covered = False
             due = bisect.bisect_right(starts, now) - 1      # what should be on now
             left = starts[due] + wanted[due][1] - now
             item = self.command("get_property", "playlist-pos")
@@ -1290,6 +1504,8 @@ class Player:
                 continue
             self.item = item
             after = (due + 1) % len(wanted)
+            if waits and due == len(wanted) - 1:
+                left = 999      # nothing comes after this one
             if wanted[due][2] or wanted[item][2]:
                 # Photos have no time of their own, so change at the right moment.
                 loaded_at = time.monotonic()
@@ -1307,7 +1523,7 @@ class Player:
                     time.sleep(0.1 if left < 0.8 else 0.3)
                 continue
 
-            e = self.drift(starts, total)
+            e = self.drift(starts, period)
             if e is None:
                 if time.monotonic() - loaded_at > 15:
                     raise OSError("video does not play")
@@ -1323,7 +1539,11 @@ class Player:
             if jumped_at is None:
                 if abs(e) > HARD_SEEK:
                     self.command("set_property", "speed", 1.0)
-                    target = (self.link.now() - self.epoch + lead) % total
+                    target = (self.link.now() - self.epoch + lead) % period
+                    if target >= total:
+                        time.sleep(0.1)
+                        continue
+                    self.command("set_property", "pause", False)
                     due = bisect.bisect_right(starts, target) - 1
                     if due != self.command("get_property", "playlist-pos"):
                         self.command("playlist-play-index", due)
@@ -1406,8 +1626,23 @@ class Node:
                 log("cannot plan:", repr(e))
             time.sleep(0.5)
 
+    def longest(self, state, now):
+        """Seconds of the longest video or playlist that any screen plays now. Every
+        Pi works this out by itself, from the same state and the same clock."""
+        out = 0
+        for node, pair in state["screens"].items():
+            off = state.get("pis", {}).get(node, {}).get("off", [])
+            for index in {0, 1} - set(off):
+                ref = scheduled(state.get("schedule", []), node, index, now) or pair[index]
+                items = self.items(state, ref) if ref and ref != OFF else []
+                if len(items) > 1 or items and not items[0][2].get("image"):
+                    out = max(out, sum(seconds for _, seconds, _ in items))
+        return out
+
     def plan(self, state):
         now = self.link.wall_time()
+        wait = state.get("wait", "")
+        cycle = self.longest(state, now) if wait else 0
         for p in self.players:
             ref = scheduled(state.get("schedule", []), CFG["name"], p.index, now)
             if ref is None:
@@ -1418,6 +1653,7 @@ class Node:
                 p.wanted = tuple((str(path), seconds, bool(info.get("image")), info["id"])
                                  for path, (_, seconds, info) in zip(paths, items)) or None
             p.off = ref == OFF
+            p.wait, p.cycle = wait, cycle
 
     def local(self, name, info):
         return MEDIA / name if IS_MASTER else CACHE / f"{info['id']}-{name}"
@@ -1427,8 +1663,17 @@ class Node:
                 "address": self.link.address, "port": CFG["port"], "online": bool(self.online),
                 "waiting": self.waiting, "problem": self.job or self.problem or self.notice}
 
-    def setup(self, role, hosts, key=None):
-        """Changes the role of this Pi, asked by a person or by a new master."""
+    def setup(self, role, hosts, key=None, now=False):
+        """Changes the role of this Pi, asked by a person or by a master."""
+        if role == "alone":
+            if IS_MASTER:
+                raise ValueError("This Pi is already a master.")
+            if not now and not self.waiting and find_master([self.link.host]):
+                # The master asks us again, and then takes us off its dashboard.
+                ask(self.link.host, "PUT", "/api/split", {"node": CFG["name"]}, timeout=60, key=CFG.get("key"))
+            else:
+                self.become_alone()
+            return
         if role == "master":
             if IS_MASTER:
                 return
@@ -1498,6 +1743,37 @@ class Node:
             self.job = ""
             raise
 
+    def become_alone(self):
+        """Leaves the group and restarts as master of a new one, with what this Pi plays."""
+        if self.job:
+            raise ValueError("This Pi is already becoming a master.")
+        self.job = "Becoming its own master"
+        try:
+            state, me = self.state, CFG["name"]
+            if state:
+                for name, info in state["files"].items():
+                    copy = CACHE / f"{info['id']}-{name}"
+                    if copy.exists():
+                        tmp = MEDIA / f".link-{name}"
+                        tmp.unlink(missing_ok=True)
+                        os.link(copy, tmp)
+                        tmp.replace(MEDIA / name)
+                refs = {r for i in (0, 1) for r in self.refs(state, i)}
+                rules = [{**r, "screens": [x for x in r["screens"] if x[0] == me]}
+                         for r in state.get("schedule", []) if not r["screens"] or any(x[0] == me for x in r["screens"])]
+                settings = {k: state[k] for k in ("hwdec", "timezone", "wait", "auth") if k in state}
+                # Without a key, as the new master makes its own.
+                save_json(DATA / "settings.json", {
+                    **settings, "schedule": rules,
+                    "screens": {n: v for n, v in state["screens"].items() if n == me},
+                    "pis": {n: v for n, v in state["pis"].items() if n == me},
+                    "playlists": {i: p for i, p in state.get("playlists", {}).items() if f"playlist:{i}" in refs}})
+            save_config(role="master", master="127.0.0.1")
+            self.restart_soon()
+        except Exception:
+            self.job = ""
+            raise
+
     def restart_soon(self):
         """Stops the program after the current answer is sent. start.sh starts it again."""
         def stop():
@@ -1506,6 +1782,9 @@ class Node:
                     p.proc.kill()
             os._exit(0)
         threading.Timer(0.5, stop).start()
+
+    def preview(self, index):
+        return self.players[index].preview() if 0 <= index < len(self.players) else None
 
     def execute(self, command):
         do = command["do"]
