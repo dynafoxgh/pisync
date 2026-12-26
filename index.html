@@ -545,7 +545,7 @@ function openPi(name) {
   $("piTitle").textContent = "Edit " + title(state, name);
   $("piLabel").value = p.label; $("piLabel").placeholder = name;
   $("piPorts").replaceChildren(...[0, 1].map(i => {
-    const row = el("div", null, "port"), label = checkbox("HDMI " + i, !p.off.includes(i)), turn = el("select");
+    const row = el("div", null, "port"), label = checkbox(`HDMI\u00a0${i}`, !p.off.includes(i)), turn = el("select");
     if (live[i]?.connected != null) label.append(el("span", live[i].connected ? "Screen connected" : "Nothing connected", "soft"));
     turn.append(...[0, 90, 180, 270].map(d => new Option({ 0: "Not turned", 90: "Turned clockwise", 180: "Upside down", 270: "Turned counterclockwise" }[d], d)));
     turn.value = p.rotate?.[i] || 0; turn.setAttribute("aria-label", `Rotation of HDMI ${i}`);
