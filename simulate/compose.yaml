@@ -7,6 +7,7 @@ x-pi: &pi
   init: true
   ipc: "service:screens"
   depends_on: [screens]
+  tmpfs: [/sys/class]       # hides the video ports of the PC itself
 services:
   screens:
     build: {context: .., dockerfile: simulate/Dockerfile}

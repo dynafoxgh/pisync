@@ -47,8 +47,10 @@ class Group(unittest.TestCase):
                       "three Pis that play", 60)
 
     def stop_group(self):
-        if not self._outcome.success:
-            print(self.compose("logs", "--tail", "60", check=False).decode(errors="replace"))
+        result = self._outcome.result
+        if any(test is self for test, _ in result.failures + result.errors):
+            for args in (("ps", "-a"), ("logs", "--tail", "60")):
+                print(self.compose(*args, check=False).decode(errors="replace"), flush=True)
         self.compose("down", "-v", "-t", "1", check=False)
 
     # ---- Docker
@@ -130,6 +132,11 @@ class Group(unittest.TestCase):
             except (OSError, http.client.HTTPException, LookupError, TypeError):
                 pass        # a Pi that is starting or moving
             time.sleep(0.5)
+        for pi in self.ports:
+            try:
+                print(pi, self.node(pi), self.get(pi, "/api/overview"))
+            except (OSError, http.client.HTTPException) as e:
+                print(pi, repr(e))
         self.fail(f"Waited {timeout} s for: {what}")
 
     # ---- files
