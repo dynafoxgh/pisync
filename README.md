@@ -16,10 +16,18 @@ Four screens on three Pis, all in sync:
 1. With Raspberry Pi Imager, put **Raspberry Pi OS Lite (64-bit)** on each card. Give each Pi its own
    hostname (`pi-master`, `pi-2`, `pi-3`), use the same username, and turn on SSH.
 2. Connect all three Pis to the same network with cables, and connect one or two screens to each.
-3. Copy this folder to every Pi: `scp -r pisync <user>@pi-master.local:` (same for `pi-2` and `pi-3`).
-4. On the master: `bash pisync/install.sh master`
-5. On both slaves: `bash pisync/install.sh slave pi-master.local`
-6. Reboot all three, then open http://pi-master.local:8080
+3. On the master, over SSH:
+
+       curl -fsSL https://raw.githubusercontent.com/dynafoxgh/pisync/main/install.sh | bash -s -- master
+
+4. On both slaves:
+
+       curl -fsSL https://raw.githubusercontent.com/dynafoxgh/pisync/main/install.sh | bash -s -- slave pi-master.local
+
+5. Reboot all three with `sudo reboot`, then open http://pi-master.local:8080
+
+You can also copy this folder to each Pi and run `bash pisync/install.sh master` or
+`bash pisync/install.sh slave pi-master.local` there.
 
 A new install plays a test video with a counter on every connected screen, so you can check right away that they
 run in sync. Delete it on the web page when you're done, or Pis you add later will start with it too.
@@ -104,8 +112,10 @@ With a password set, you can update all Pis from **Settings**: choose a ZIP of t
 **Code > Download ZIP** on GitHub. The master installs it, and the slaves follow, also those that were off.
 If the new version keeps crashing on a Pi, that Pi goes back to the previous one.
 
-This replaces the program itself. If a new version needs a new `install.sh`, or without a password: copy the new folder
-to each Pi, run `bash pisync/install.sh` without anything behind it, and reboot. This keeps its role and settings.
+This replaces the program itself. If a new version needs a new `install.sh`, or without a password, run this on each Pi
+and reboot. It keeps the role and settings:
+
+    curl -fsSL https://raw.githubusercontent.com/dynafoxgh/pisync/main/install.sh | bash
 
 ## Convert videos
 
@@ -154,6 +164,14 @@ Ctrl+C stops it. Your videos and settings are kept; the same command with `down 
 To see what happens when one Pi loses power, use `stop pi-master` and `start pi-master` there.
 
 Turning screens, health and rebooting only work on a real Pi. The addresses in the QR code and in links to other Pis only work inside Docker, so use the ones above.
+
+## Tests
+
+The tests start three simulated Pis for each check, and run the installer in a container. They need Docker and Python:
+
+    python3 -m unittest discover -s tests -v
+
+GitHub runs them after every push. They leave a running simulator alone.
 
 ## Good to know
 

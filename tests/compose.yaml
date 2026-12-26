@@ -1,0 +1,8 @@
+# Copyright (C) 2026 Dynexs
+# SPDX-License-Identifier: AGPL-3.0-only
+# On top of simulate/compose.yaml: own ports and image, so a running simulator is left alone.
+services:
+  screens: {image: pisync-test, ports: !reset []}
+  pi-master: {image: pisync-test, ports: !override ["127.0.0.1:${PORT_1:-0}:8080"]}
+  pi-2: {image: pisync-test, ports: !override ["127.0.0.1:${PORT_2:-0}:8080"]}
+  pi-3: {image: pisync-test, ports: !override ["127.0.0.1:${PORT_3:-0}:8080"]}

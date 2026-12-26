@@ -1,0 +1,25 @@
+# Runs the tests on simulated Pis after every push. See "Tests" in the README.
+name: Tests
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "**.md"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [play, access, roles, install]
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m unittest discover -s tests -p "test_${{ matrix.part }}.py" -v
