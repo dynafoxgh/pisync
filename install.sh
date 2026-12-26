@@ -60,6 +60,7 @@ if [[ "$role" == master && -e "$here/pisync-test.mp4" && ! -e "$data/settings.js
 fi
 python3 - "$config" "$role" "$master" "$(hostname)" <<'EOF'
 import json, os, sys
+os.umask(0o077)     # it holds the key that the Pis use between them
 path, role, master, name = sys.argv[1:]
 config = json.load(open(path)) if os.path.exists(path) else {}
 config.update(role=role, master=master, name=name)

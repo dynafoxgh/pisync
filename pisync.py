@@ -38,7 +38,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 APP_FILES = ("pisync.py", "index.html")
-RELEASE = "0.9.1"   # the same as the tag on GitHub, without the v
+RELEASE = "0.9.2"   # the same as the tag on GitHub, without the v
 # Differs for every change, also between releases. The Pis compare this one.
 VERSION = hashlib.sha256(b"".join(
     (HERE / f).read_bytes().replace(b"\r\n", b"\n") for f in APP_FILES)).hexdigest()[:8]
@@ -83,8 +83,27 @@ def log(*args):
 
 def save_json(path, value):
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(value, indent=2))
+    with open(tmp, "w") as f:
+        f.write(json.dumps(value, indent=2))
+        to_card(f)
     tmp.replace(path)
+
+
+def load_json(path):
+    """For files we can do without: None if it is missing or damaged."""
+    try:
+        return json.loads(path.read_text())
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as e:
+        log("ignoring", path.name, repr(e))
+        return None
+
+
+def to_card(f):
+    """Waits until a file is really on the card, so a power cut can't leave it empty."""
+    f.flush()
+    os.fsync(f.fileno())
 
 
 def file_id(path):
@@ -269,6 +288,11 @@ def valid_session(auth, key, session):
             and hmac.compare_digest(sign(auth, key, expires), signature))
 
 
+def short_id(token):
+    """Stands for the token of a Pi on the web page. The token itself would let others in."""
+    return hashlib.sha256(token.encode()).hexdigest()[:16]
+
+
 # --------------------------------------------------------------- updates ---
 
 def read_package(source):
@@ -302,6 +326,7 @@ def install_app(files):
         for f in APP_FILES:
             shutil.copy(HERE / f, HERE / (f + ".old"))
             shutil.copy(trial / f, HERE / (f + ".new"))
+        os.sync()       # a power cut must not leave us without a program
         for f in APP_FILES:
             (HERE / (f + ".new")).replace(HERE / f)
         (HERE / "pisync.py.bad").unlink(missing_ok=True)
@@ -446,7 +471,7 @@ class Master:
             return {**state, "nodes": nodes, "master": CFG["name"], "free": free,
                     "moving": self.moving, "trouble": self.trouble,
                     "protected": bool(self.settings["auth"]),
-                    "waiting": [{"token": t, "name": w["name"], "ip": w["ip"]}
+                    "waiting": [{"id": short_id(t), "name": w["name"], "ip": w["ip"]}
                                 for t, w in self.waiting.items() if now - w["seen"] < 8],
                     "clock": {"time": clock, "synced": self.synced,
                               "zone": self.settings["timezone"] or system_zone()}}
@@ -473,10 +498,11 @@ class Master:
             commands = [c for c in self.commands.pop(name, []) if now - c["at"] < 10]
             return {**self.state(), "commands": commands}
 
-    def approve(self, token, ok):
+    def approve(self, wid, ok):
         with self.lock:
-            (self.approved if ok else self.refused).add(token)
-            self.waiting.pop(token, None)
+            for token in [t for t in self.waiting if short_id(t) == wid]:
+                (self.approved if ok else self.refused).add(token)
+                del self.waiting[token]
 
     def command(self, node, do):
         if do not in ("identify", "reboot", "shutdown"):
@@ -491,7 +517,9 @@ class Master:
                 wait = 6 if node is None and n == CFG["name"] and do != "identify" else 0
                 self.commands[n] = [{"do": do, "wait": wait, "at": now}]
 
-    def set_password(self, current, password):
+    def set_password(self, current, password, keep):
+        """keep: the Pis to trust with a first password, as [name, ip]. Until then anyone
+        could connect, so the others have to be approved."""
         auth = self.settings["auth"]
         if auth and not right_password(auth, current):
             raise ValueError("The current password is wrong.")
@@ -501,7 +529,8 @@ class Master:
             self.settings["auth"] = new_password(password)
             # A new key locks out others who got the old one. Our Pis get it by their token.
             now = time.monotonic()
-            self.approved = {v["token"] for v in self.nodes.values() if v["token"] and now - v["seen"] < 30}
+            self.approved = {v["token"] for n, v in self.nodes.items() if v["token"] and now - v["seen"] < 30
+                             and (auth or [n, v["ip"]] in keep)} | {CFG.get("token")}
             CFG["key"] = self.settings["key"] = secrets.token_hex(16)
             self.save()
 
@@ -963,6 +992,8 @@ class Handler(BaseHTTPRequestHandler):
     def put(self):
         url = urllib.parse.urlsplit(self.path)
         size = int(self.headers["Content-Length"])
+        if size < 0:
+            raise ValueError("bad request")
         big = url.path in ("/api/upload", "/api/update")
         if big and not self.allowed():
             return self.refuse()
@@ -1013,10 +1044,11 @@ class Handler(BaseHTTPRequestHandler):
         elif url.path == "/api/add":
             self.master.add(body["host"], body.get("password") or "")
         elif url.path == "/api/password":
-            self.master.set_password(str(body.get("current") or ""), str(body["password"]))
+            self.master.set_password(str(body.get("current") or ""), str(body["password"]),
+                                     body.get("keep") or [])
             return self.reply_with_session()
         elif url.path == "/api/approve":
-            self.master.approve(str(body["token"]), bool(body["ok"]))
+            self.master.approve(str(body["id"]), bool(body["ok"]))
         elif url.path == "/api/command":
             self.master.command(body["node"], body["do"])
         elif url.path == "/api/playlist":
@@ -1098,6 +1130,7 @@ def copy_exactly(src, dst, size):
             raise ConnectionError("transfer was cut off")
         dst.write(chunk)
         size -= len(chunk)
+    to_card(dst)
 
 
 # ------------------------------------------------------------ every node ---
@@ -1610,7 +1643,7 @@ class Node:
     def __init__(self):
         self.link = Link()
         self.cache = DATA / "last-state.json"
-        self.state = json.loads(self.cache.read_text()) if self.cache.exists() else None
+        self.state = load_json(self.cache)      # the master sends it again
         if "token" not in CFG:
             save_config(token=secrets.token_hex(16))    # to be recognised before we have the key
         self.players = [Player(i, self.link) for i in range(len(CFG["outputs"][:2]))]
@@ -1624,8 +1657,7 @@ class Node:
         self.waiting = False    # for approval on the dashboard
         self.backup = None      # [videos copied, videos in total]
         self.health, self.health_at = None, -99
-        updated = DATA / "updated.json"
-        self.tried = json.loads(updated.read_text()) if updated.exists() else None
+        self.tried = load_json(DATA / "updated.json")
         if self.tried and self.tried != VERSION and (HERE / "pisync.py.bad").exists():
             self.notice = "The update did not work, so the old version is back."
         self.online = None      # does the master answer?
@@ -2005,6 +2037,9 @@ def reset_password():
 def main():
     if RESET_PASSWORD:
         return reset_password()
+    for p in (*MEDIA.glob(".*"), *DATA.glob(".package-*")):
+        if p.name.startswith((".upload-", ".link-", ".package-", ".dl-")):
+            p.unlink()      # cut off halfway, for example by a power cut
     if IS_MASTER:
         Handler.master = Master()
         for p in CACHE.iterdir():       # from when this Pi was a slave

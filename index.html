@@ -39,8 +39,10 @@
   .brand { display: flex; align-items: center; gap: 14px; } .mark { width: 46px; height: 46px; margin: 0 0 0 -5px; flex-shrink: 0; }
   #notice { margin-top: 20px; padding: 10px 14px; border: 1px solid var(--bad); border-radius: 4px; }
   #notice:empty, #info:empty { display: none; }
-  #info, #open { margin-top: 16px; } #clockWarning { margin-bottom: 14px; }
-  .link { background: none; border: 0; padding: 0; min-height: 0; font-size: inherit; text-decoration: underline; text-underline-offset: 3px; }
+  #open { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 24px; margin-bottom: 28px; padding: 14px 18px;
+          background: #241c10; border: 1px solid #5e4720; border-radius: 4px; } #open p { flex: 1 1 300px; color: #e6dccb; }
+  #open strong { font-weight: 400; color: #ffc879; }
+  #info { margin-top: 16px; } #clockWarning { margin-bottom: 14px; }
   #nodes, .list { border-top: 1px solid var(--line); }
   .pi { display: grid; grid-template-columns: 230px 1fr; gap: 16px 32px; padding: 24px 0; border-bottom: 1px solid var(--line); }
   .pi .about { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; overflow-wrap: anywhere; }
@@ -109,11 +111,12 @@
 </div>
 
 <div id="dashboard" hidden>
+<div id="open" role="alert" hidden><p><strong>No password is set.</strong> Anyone on this network can change everything here and install programs on your Pis.</p>
+  <button id="openPassword" class="main">Set a password</button></div>
 <header>
   <div class="brand"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><path fill="currentColor" d="M11 15h19v34H11a4 4 0 0 1-4-4V19a4 4 0 0 1 4-4zM34 15h19a4 4 0 0 1 4 4v26a4 4 0 0 1-4 4H34z"/><path fill="var(--page)" d="M23 21v22l21-11z"/></svg><div><h1>pisync</h1><p id="summary" class="soft">Connecting</p></div></div>
   <div class="actions"><button id="settings">Settings</button><button id="restart">Restart all together</button></div>
 </header>
-<p id="open" class="soft" hidden>No password is set, so anyone on this network can change everything here. <button class="link" id="openPassword">Set a password</button></p>
 <p id="notice" class="bad" role="status"></p>
 <p id="info" class="soft" role="status"></p>
 
@@ -196,6 +199,8 @@
   <label class="field" id="currentField">Current password<input type="password" id="currentPassword" autocomplete="current-password"></label>
   <label class="field">New password<input type="password" id="newPassword" autocomplete="new-password"><span class="soft" id="newHint"></span></label>
   <label class="field">New password again<input type="password" id="newPassword2" autocomplete="new-password"></label>
+  <fieldset id="keep"><legend>These Pis stay connected</legend><div id="keepPis"></div>
+    <p class="soft">Untick any you don't know. Until now, anyone on this network could connect one.</p></fieldset>
   <p class="bad error" role="alert"></p>
   <div class="actions"><button type="button" data-close>Cancel</button><button class="main">Save</button></div>
 </form></dialog>
@@ -426,8 +431,8 @@ function draw(s) {
   const waiting = s.waiting || [];
   $("waitingPart").hidden = !waiting.length;
   $("waiting").replaceChildren(...waiting.map(w => listRow(w.name, [[w.ip]], [
-    control("button", "approve " + w.token, "Approve", () => put("/api/approve", { token: w.token, ok: true }), "Approve " + w.name),
-    control("button", "refuse " + w.token, "Refuse", () => put("/api/approve", { token: w.token, ok: false }), "Refuse " + w.name)])));
+    control("button", "approve " + w.id, "Approve", () => put("/api/approve", { id: w.id, ok: true }), "Approve " + w.name),
+    control("button", "refuse " + w.id, "Refuse", () => put("/api/approve", { id: w.id, ok: false }), "Refuse " + w.name)])));
 
   nodes.sort(([a], [b]) => (b === s.master) - (a === s.master) || title(s, a).localeCompare(title(s, b), undefined, { numeric: true }));
   $("nodes").replaceChildren(...nodes.map(([name, n]) => drawPi(s, name, n)));
@@ -660,12 +665,16 @@ $("restart").onclick = () => put("/api/restart");
 $("rebootAll").onclick = () => {
   if (confirm("Reboot all Pis? All screens are black for about a minute.")) { $("mainDialog").close(); command(null, "reboot", "All Pis are rebooting. This page comes back in about a minute."); }
 };
+let keepable = [];      // the other Pis, when setting the first password
 $("password").onclick = $("openPassword").onclick = () => {
   $("mainDialog").close();
   $("passwordTitle").textContent = state.protected ? "Change password" : "Set a password";
   $("currentField").hidden = !state.protected;
   $("newHint").textContent = state.protected ? "Leave both empty to remove the password." : "";
   for (const id of ["currentPassword", "newPassword", "newPassword2"]) $(id).value = "";
+  keepable = state.protected ? [] : Object.entries(state.nodes).filter(([name, n]) => n.online && name !== state.master).map(([name, n]) => [name, n.ip]);
+  $("keep").hidden = !keepable.length;
+  $("keepPis").replaceChildren(...keepable.map(([name, ip]) => checkbox(`${title(state, name)}, ${ip}`, true)));
   open("passwordDialog");
 };
 onSave("passwordDialog", async () => {
@@ -673,7 +682,7 @@ onSave("passwordDialog", async () => {
   if (password !== $("newPassword2").value) return "The two new passwords are not the same.";
   if (!password && !state.protected) return "Type a password.";
   if (!password && !confirm("Remove the password? Anyone on this network can then change everything.")) return "Nothing was changed.";
-  const error = await change("/api/password", { current: $("currentPassword").value, password });
+  const error = await change("/api/password", { current: $("currentPassword").value, password, keep: ticked("keepPis").map(i => keepable[i]) });
   if (!error) info = password ? "The password is saved." : "The password is removed.";
   return error;
 });

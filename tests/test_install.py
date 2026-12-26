@@ -48,6 +48,7 @@ echo old > pisync-app/pisync.py
 piped
 is "an update keeps the settings" "$(value role) $(value master) $(value info_seconds)" "slave pi-master.local 10"
 cmp /repo/pisync.py pisync-app/pisync.py
+is "config is private" "$(stat -c %a pisync-data/config.json)" 600
 is "one start line" "$(grep -c 'exec labwc' .bash_profile)" 1
 
 mkdir copy && tar -xzf /tmp/download.tar.gz -C copy

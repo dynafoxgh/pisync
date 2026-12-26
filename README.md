@@ -101,6 +101,7 @@ Everything is on the web page, and changes apply right away:
 
 Without a password, anyone on the network can change everything, and could even set a password and take over.
 Set one under **Settings**. It then works on every Pi, and a new slave has to be approved on the dashboard.
+The first time, you also choose which connected Pis to keep. Untick any you don't know.
 
 - **Forgot it?** Run `python3 ~/pisync-app/pisync.py reset-password` on the master and reboot it.
 - The page uses plain HTTP, so someone who can listen in on the network could still read the password.

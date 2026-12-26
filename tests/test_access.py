@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 import io
 import json
+import socket
+import time
 import zipfile
 
 from group import PIS, ROOT, Group
@@ -11,7 +13,8 @@ PASSWORD = "test-password"
 
 class Access(Group):
     def set_password(self):
-        self.do("pi-master", "password", {"password": PASSWORD})
+        nodes = self.overview()["nodes"]
+        self.do("pi-master", "password", {"password": PASSWORD, "keep": [[p, nodes[p]["ip"]] for p in PIS[1:]]})
         self.wait_for(lambda: all(self.node(p)["protected"] for p in PIS), "a password on every Pi")
 
     def test_password(self):
@@ -62,8 +65,46 @@ class Access(Group):
             json.dump(c, open("/data/config.json", "w"))""")
         self.restart("pi-3")
         self.wait_for(lambda: len(self.overview()["waiting"]) == 1, "pi-3 to ask")
-        self.do("pi-master", "approve", {"token": self.overview()["waiting"][0]["token"], "ok": True})
+        self.do("pi-master", "approve", {"id": self.overview()["waiting"][0]["id"], "ok": True})
         self.wait_for(lambda: not self.overview()["waiting"] and self.online() == sorted(PIS), "pi-3 to be let in")
+
+    def test_first_password(self):
+        """Only the Pis that were chosen stay connected when the first password is set."""
+        def visit():
+            return self.call("pi-master", "PUT", "/api/report", json.dumps({"name": "visitor", "screens": []}),
+                             {"X-Pisync-Token": "visitor-token"})[1]
+        self.assertIn("key", visit())
+        ip = self.overview()["nodes"]["pi-2"]["ip"]
+        self.do("pi-master", "password", {"password": PASSWORD, "keep": [["pi-2", ip], ["pi-3", ip]]})    # wrong address for pi-3
+        self.assertEqual(visit(), {"waiting": True})
+        self.wait_for(lambda: self.node("pi-2")["protected"] and self.online() == ["pi-2", "pi-master"], "only pi-2 to stay")
+        self.wait_for(lambda: {w["name"] for w in self.overview()["waiting"]} >= {"pi-3"}, "pi-3 to ask")
+        self.assertNotIn("visitor-token", json.dumps(self.overview()))
+        for w in self.overview()["waiting"]:
+            self.do("pi-master", "approve", {"id": w["id"], "ok": w["name"] == "pi-3"})
+        self.wait_for(lambda: self.online() == sorted(PIS), "pi-3 to be let in")
+        self.assertEqual(visit(), {"waiting": True})
+
+    def test_bad_request(self):
+        """A negative length does not make a Pi read without end."""
+        for path in ("restart", "upload?name=a.mp4", "login"):
+            with socket.create_connection(("127.0.0.1", self.ports["pi-master"]), timeout=10) as s:
+                s.sendall(f"PUT /api/{path} HTTP/1.1\r\nHost: x\r\nContent-Length: -1\r\n\r\n".encode())
+                self.assertIn(b" 400 ", s.recv(100), path)
+
+    def test_power_cut(self):
+        """Files that were cut off halfway are cleaned up, and a damaged copy of the state is ignored."""
+        with socket.create_connection(("127.0.0.1", self.ports["pi-master"])) as s:
+            s.sendall(b"PUT /api/upload?name=a.mp4 HTTP/1.1\r\nHost: x\r\nContent-Length: 90000000\r\n\r\n" + b"x" * 3_000_000)
+            time.sleep(1)
+            self.compose("kill", "pi-master")
+        self.run_on("pi-2", "sh", "-c", ": > /data/last-state.json; echo '{' > /data/updated.json; touch /data/cache/.dl-x")
+        self.start("pi-master")
+        self.restart("pi-2")
+        self.wait_for(lambda: self.online() == sorted(PIS) and self.screen("pi-2")["message"] == "playing", "everything to play again")
+        self.assertEqual(self.run_on("pi-master", "ls", "-A", "/data/media").split(), [b"pisync-test.mp4"])
+        self.assertTrue(json.loads(self.run_on("pi-2", "cat", "/data/last-state.json")))
+        self.wait_for(lambda: b".dl-x" not in self.run_on("pi-2", "ls", "-A", "/data/cache"), "the download to be cleaned up")
 
     def test_update(self):
         """An update needs a password and a working program, and reaches every Pi."""
