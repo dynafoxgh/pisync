@@ -7,6 +7,7 @@ Command line:  python pisync_convert.py a.mov b.mp4 --length shortest --send pi-
 Needs Python 3.9+ and ffmpeg (which includes ffprobe).
 """
 import argparse
+import getpass
 import http.client
 import json
 import os
@@ -99,13 +100,35 @@ def convert(src, dst, frames, fit, progress):
         tmp.unlink(missing_ok=True)
 
 
-def send(path, master, progress):
-    size, done = path.stat().st_size, 0
+def connect(master, timeout):
     host, _, port = master.strip().removeprefix("http://").rstrip("/").partition(":")
-    c = http.client.HTTPConnection(host, int(port or PORT), timeout=60)
+    return http.client.HTTPConnection(host, int(port or PORT), timeout=timeout)
+
+
+def check_master(master, password):
+    """Finds out before the work starts whether the master will accept the videos."""
+    c = connect(master, 10)
+    try:
+        c.request("GET", "/api/node", headers={"X-Pisync-Password": urllib.parse.quote(password)})
+        info = json.loads(c.getresponse().read())
+    except (OSError, ValueError, http.client.HTTPException) as e:
+        raise RuntimeError(f"No pisync master answers at {master} ({e})") from None
+    finally:
+        c.close()
+    if info.get("role", "master") != "master":
+        raise RuntimeError(f"{master} is a slave. Send the videos to the master")
+    if not info.get("login", True):
+        raise RuntimeError("The password of the web page is " + ("wrong" if password else "needed"))
+
+
+def send(path, master, progress, password=""):
+    size, done = path.stat().st_size, 0
+    c = connect(master, 60)
     try:
         c.putrequest("PUT", "/api/upload?name=" + urllib.parse.quote(path.name))
         c.putheader("Content-Length", str(size))
+        if password:
+            c.putheader("X-Pisync-Password", urllib.parse.quote(password))
         c.endheaders()
         with open(path, "rb") as f:
             while chunk := f.read(1 << 18):
@@ -114,6 +137,8 @@ def send(path, master, progress):
                 progress(done / size)
         r = c.getresponse()
         body = r.read()
+        if r.status == 401:
+            raise RuntimeError("The master needs the right password of the web page")
         if r.status != 200:
             raise RuntimeError(f"The master refused {path.name}: {json.loads(body).get('error')}")
     except OSError as e:
@@ -123,12 +148,14 @@ def send(path, master, progress):
         c.close()
 
 
-def run(files, out, length, fit, master, report):
+def run(files, out, length, fit, master, report, password=""):
     """report(text, fraction) is called with the progress."""
     check_ffmpeg()
     files = [Path(f) for f in files]
     if not files:
         raise RuntimeError("Choose at least one video")
+    if master:
+        check_master(master, password)
     report("Reading videos", 0)
     frames = pick_length([duration(f) for f in files], length)
     out = Path(out)
@@ -148,7 +175,7 @@ def run(files, out, length, fit, master, report):
     if master:
         for i, path in enumerate(results, 1):
             label = f"Sending {i}/{len(results)}: {path.name}"
-            send(path, master, lambda x: report(label, x))
+            send(path, master, lambda x: report(label, x), password)
     where = f" and sent to {master}" if master else ""
     report(f"Done: {len(results)} video(s), {frames / FPS:.2f} s each{where}", 1)
 
@@ -170,6 +197,7 @@ def window():
     fit = tk.StringVar(value="bars")
     upload = tk.BooleanVar(value=False)
     master = tk.StringVar(value="pi-master.local")
+    password = tk.StringVar()
     status = tk.StringVar(value="Add your videos to start.")
 
     def show():
@@ -200,9 +228,11 @@ def window():
         args = (list(files), out.get(), length.get().strip(), fit.get(),
                 master.get().strip() if upload.get() else "")
 
+        secret = password.get()
+
         def work():
             try:
-                run(*args, lambda text, x: events.put(("progress", text, x)))
+                run(*args, lambda text, x: events.put(("progress", text, x)), secret)
                 events.put(("end", None, 1))
             except Exception as e:
                 events.put(("error", str(e), 0))
@@ -244,10 +274,13 @@ def window():
     ttk.Checkbutton(box, text="Send to master", variable=upload).grid(row=6, column=0, sticky="w", pady=4)
     ttk.Entry(box, textvariable=master).grid(row=6, column=1, columnspan=2, sticky="ew", padx=(12, 0))
     go = ttk.Button(box, text="Convert", command=start)
-    go.grid(row=7, column=0, columnspan=3, sticky="ew", pady=(12, 8))
+    ttk.Label(box, text="Password").grid(row=7, column=0, sticky="w", pady=4)
+    ttk.Entry(box, textvariable=password, show="*").grid(row=7, column=1, sticky="ew", padx=(12, 0))
+    ttk.Label(box, text="If the web page has one").grid(row=7, column=2, sticky="w", padx=(8, 0))
+    go.grid(row=8, column=0, columnspan=3, sticky="ew", pady=(12, 8))
     bar = ttk.Progressbar(box, maximum=100)
-    bar.grid(row=8, column=0, columnspan=3, sticky="ew")
-    ttk.Label(box, textvariable=status).grid(row=9, column=0, columnspan=3, sticky="w", pady=(6, 0))
+    bar.grid(row=9, column=0, columnspan=3, sticky="ew")
+    ttk.Label(box, textvariable=status).grid(row=10, column=0, columnspan=3, sticky="w", pady=(6, 0))
     poll()
     root.mainloop()
 
@@ -265,10 +298,12 @@ def main():
     a.add_argument("--fit", choices=FILTERS, default="bars", help="for videos that are not 16:9")
     a.add_argument("--out", default="pisync-converted", help="folder for the results")
     a.add_argument("--send", metavar="MASTER", default="", help="also upload, e.g. pi-master.local")
+    a.add_argument("--password", action="store_true", help="ask for the password of the web page first")
     o = a.parse_args()
+    password = getpass.getpass("Password of the web page: ") if o.password else ""
     try:
         run(o.files, o.out, o.length, o.fit, o.send,
-            lambda text, x: print(f"\r{text}  {x:4.0%}\033[K", end="\n" if x >= 1 else "", flush=True))
+            lambda text, x: print(f"\r{text}  {x:4.0%}\033[K", end="\n" if x >= 1 else "", flush=True), password)
     except (RuntimeError, OSError) as e:
         sys.exit(f"\nError: {e}")
     except KeyboardInterrupt:

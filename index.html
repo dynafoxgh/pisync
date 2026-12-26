@@ -22,20 +22,22 @@
   .bar { margin: 48px 0 14px; } .actions { display: flex; flex-wrap: wrap; gap: 8px; }
   .soft { color: var(--soft); font-size: .87rem; } .bad { color: var(--bad); font-size: .87rem; } .good { color: var(--good); font-size: .87rem; }
 
-  button, select, input:not([type]), .button { font: inherit; font-size: .9rem; color: inherit; background: transparent; border: 1px solid var(--edge);
+  button, select, input:not([type]), input[type=password], input[type=time], input[type=number], .button { font: inherit; font-size: .9rem; color: inherit; background: transparent; border: 1px solid var(--edge);
          border-radius: 4px; padding: 7px 14px; min-height: 40px; max-width: 100%; text-decoration: none; }
-  select, select option, input:not([type]) { background: var(--page); }
+  select, select option, select optgroup, input:not([type=checkbox]) { background: var(--page); }
   button, select, .button { cursor: pointer; } button:hover, select:hover, .button:hover { border-color: var(--soft); }
   .main { background: #fff; color: #0c0e12; border-color: #fff; } .main:hover { background: #dfe3e8; }
   :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
   button:disabled { opacity: .5; cursor: default; }
 
   #notice { margin-top: 20px; padding: 10px 14px; border: 1px solid var(--bad); border-radius: 4px; }
-  #notice:empty { display: none; }
-  #nodes, #files { border-top: 1px solid var(--line); }
+  #notice:empty, #info:empty { display: none; }
+  #info, #open { margin-top: 16px; } #clockWarning { margin-bottom: 14px; }
+  .link { background: none; border: 0; padding: 0; min-height: 0; font-size: inherit; text-decoration: underline; text-underline-offset: 3px; }
+  #nodes, .list { border-top: 1px solid var(--line); }
   .pi { display: grid; grid-template-columns: 230px 1fr; gap: 16px 32px; padding: 24px 0; border-bottom: 1px solid var(--line); }
   .pi .about { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; overflow-wrap: anywhere; }
-  .pi .actions { margin-top: 12px; }
+  .pi .actions { margin-top: 12px; } .bar h2 + .soft { flex: 1; }
   .screens { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 20px; }
   .screen { min-width: 0; max-width: 400px; } .screen select { width: 100%; margin-top: 8px; }
   .tv { min-height: 124px; background: var(--raised); border: 1px solid var(--line); border-radius: 4px; padding: 12px 14px;
@@ -43,6 +45,7 @@
   .tv strong { font-weight: 400; overflow: hidden; overflow-wrap: anywhere; line-height: 1.35;
                display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 
+  .list .name { min-width: 0; } .list .actions { flex-shrink: 0; }
   .file { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
   .empty { padding: 36px 0; text-align: center; color: var(--soft); border-bottom: 1px solid var(--line); }
   body.drop #files { outline: 1px dashed #fff; outline-offset: 6px; }
@@ -52,19 +55,39 @@
   #slave { max-width: 560px; } #slave section { margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--line); display: grid; gap: 12px; justify-items: start; }
   #slave form { width: 100%; }
 
-  dialog { color: inherit; background: var(--raised); border: 1px solid var(--edge); border-radius: 6px; padding: 24px; width: min(460px, calc(100% - 32px)); }
+  #login { max-width: 340px; margin: 14vh auto 0; display: grid; gap: 24px; } #login .main { width: 100%; }
+
+  dialog { color: inherit; background: var(--raised); border: 1px solid var(--edge); border-radius: 6px; padding: 24px; width: min(500px, calc(100% - 32px)); }
   dialog::backdrop { background: rgb(0 0 0 / .65); }
   form { display: grid; gap: 20px; } form .actions { justify-content: flex-end; }
   .field { display: grid; gap: 6px; } fieldset { border: 0; padding: 0; margin: 0; } legend { padding: 0; }
   .check { display: flex; align-items: center; gap: 10px; min-height: 40px; }
   .check input { width: 18px; height: 18px; accent-color: #fff; }
-  #piRole { display: grid; gap: 10px; justify-items: start; border-top: 1px solid var(--line); padding-top: 18px; }
-  @media (max-width: 700px) { body { padding: 24px 16px 56px; } .pi { grid-template-columns: 1fr; } .screen { max-width: none; } }
+  .part { display: grid; gap: 10px; justify-items: start; border-top: 1px solid var(--line); padding-top: 18px; }
+  .error:empty { display: none; }
+  .port { display: flex; justify-content: space-between; align-items: center; gap: 12px; } .port + .port { margin-top: 6px; }
+  .icon { min-width: 40px; padding: 7px 8px; }
+  #items { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+  #items li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  #items .name { flex: 1; min-width: 0; overflow-wrap: anywhere; } #items input { width: 72px; padding: 7px 8px; }
+  .join { display: flex; gap: 8px; } .join > select { flex: 1; min-width: 0; }
+  .times { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .days { display: flex; flex-wrap: wrap; gap: 0 14px; } .days .check { gap: 6px; }
+  @media (max-width: 700px) { body { padding: 24px 16px 56px; } .pi { grid-template-columns: 1fr; } .screen { max-width: none; } #rules .file { flex-direction: column; align-items: flex-start; } #items li { flex-wrap: wrap; } #items .name { flex-basis: 100%; } }
+  .clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .hint { margin-top: 12px; }
 </style>
 </head>
 <body>
+<form id="login" hidden>
+  <h1 id="loginName">pisync</h1>
+  <label class="field">Password<input type="password" id="loginPassword" autocomplete="current-password" required></label>
+  <p class="bad error" id="loginError" role="alert"></p>
+  <button class="main">Log in</button>
+</form>
+
 <div id="slave" hidden>
-  <h1 id="slaveName"></h1><p id="slaveText" class="soft"></p><p id="slaveProblem" class="bad" role="status"></p>
+  <header><h1 id="slaveName"></h1><button id="slaveLogout" hidden>Log out</button></header>
+  <p id="slaveText" class="soft"></p><p id="slaveProblem" class="bad" role="status"></p>
   <section id="openMaster"><p>Videos and settings of all Pis are on the master's dashboard.</p>
     <a id="masterLink" class="button main">Open the dashboard</a></section>
   <section><h2>Follow another master</h2>
@@ -78,15 +101,29 @@
   <div><h1>pisync</h1><p id="summary" class="soft">Connecting</p></div>
   <div class="actions"><button id="settings">Settings</button><button id="restart">Restart all together</button></div>
 </header>
+<p id="open" class="soft" hidden>No password is set, so anyone on this network can change everything here. <button class="link" id="openPassword">Set a password</button></p>
 <p id="notice" class="bad" role="status"></p>
+<p id="info" class="soft" role="status"></p>
 
-<div class="bar"><h2>Screens</h2><button id="addPi">Add a Pi</button></div>
+<div id="waitingPart" hidden>
+  <div class="bar"><h2>Waiting to join</h2></div>
+  <div id="waiting" class="list"></div>
+</div>
+
+<div class="bar"><h2>Screens</h2><div class="actions"><button id="identifyAll">Identify all</button><button id="addPi">Add a Pi</button></div></div>
 <div id="nodes"></div>
 
-<div class="bar"><h2>Videos</h2><button id="add" class="main">Add videos</button></div>
-<input type="file" id="pick" accept="video/*" multiple hidden>
+<div class="bar"><h2>Playlists</h2><button id="addPlaylist">New playlist</button></div>
+<div id="playlists" class="list"></div>
+
+<div class="bar"><h2>Schedule</h2><span id="clock" class="soft"></span><button id="addRule">New rule</button></div>
+<p id="clockWarning" class="bad" hidden>The master's clock is not set by the internet, so the schedule may run at the wrong time.</p>
+<div id="rules" class="list"></div>
+
+<div class="bar"><h2>Videos and photos</h2><button id="add" class="main">Add files</button></div>
+<input type="file" id="pick" accept="video/*,.jpg,.jpeg,.png,.webp" multiple hidden>
 <div id="upload" hidden><span id="uploadText" class="soft"></span><progress id="uploadBar" max="1" value="0" aria-label="Upload"></progress></div>
-<div id="files"></div>
+<div id="files" class="list"></div>
 <p id="free" class="soft"></p>
 </div>
 
@@ -95,15 +132,20 @@
   <label class="field">Name on this page<input id="piLabel" maxlength="40" autocomplete="off"></label>
   <fieldset><legend>Use these ports</legend><div id="piPorts"></div>
     <p class="soft">Ports without a screen are skipped automatically.</p></fieldset>
-  <div id="piRole"><span id="piRoleText" class="soft"></span><button type="button" id="promote">Make this Pi the master</button></div>
-  <div class="actions"><button type="button" data-close>Cancel</button><button class="main" value="save">Save</button></div>
+  <div class="part"><span id="piRoleText" class="soft"></span><button type="button" id="promote">Make this Pi the master</button></div>
+  <div class="part" id="piPower"><div class="actions"><button type="button" id="reboot">Reboot</button><button type="button" id="shutdown">Shut down</button></div></div>
+  <p class="bad error" role="alert"></p>
+  <div class="actions"><button type="button" data-close>Cancel</button><button class="main">Save</button></div>
 </form></dialog>
 
 <dialog id="addDialog" aria-labelledby="addTitle"><form method="dialog">
   <h2 id="addTitle">Add a Pi</h2>
-  <label class="field">Name or IP address<input id="addHost" placeholder="pi-4.local" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <label class="field">Name or IP address<input id="addHost" placeholder="pi-4.local" autocomplete="off" autocapitalize="off" spellcheck="false" required>
     <span class="soft">The Pi becomes a slave of this master. If it is a master now, its own videos stay on it but are no longer used.</span></label>
-  <div class="actions"><button type="button" data-close>Cancel</button><button class="main" value="save">Add</button></div>
+  <label class="field">Its password<input type="password" id="addPassword" autocomplete="off">
+    <span class="soft">Only needed if that Pi has a different password.</span></label>
+  <p class="bad error" role="alert"></p>
+  <div class="actions"><button type="button" data-close>Cancel</button><button class="main">Add</button></div>
 </form></dialog>
 
 <dialog id="mainDialog" aria-labelledby="mainTitle"><form method="dialog">
@@ -113,48 +155,142 @@
     <option value="auto-safe">Let the player choose</option>
     <option value="no">Software</option>
   </select><span class="soft">Try another one if videos stutter or stay black. This applies to every Pi.</span></label>
-  <div class="actions"><button type="button" data-close>Cancel</button><button class="main" value="save">Save</button></div>
+  <label class="field">Time zone<select id="timezone"></select><span class="soft">Used by the schedule on every Pi. Summer time is automatic.</span></label>
+  <label class="field">Backup<select id="backup"></select>
+    <span class="soft">This Pi keeps a copy of all videos, so it can take over completely if the master breaks.</span></label>
+  <div class="part"><span id="passwordText" class="soft"></span>
+    <div class="actions"><button type="button" id="password"></button><button type="button" id="logout">Log out</button></div></div>
+  <div class="part"><span class="soft" id="updateText"></span>
+    <input type="file" id="updatePick" accept=".zip" hidden><button type="button" id="update">Choose update file</button></div>
+  <div class="part"><button type="button" id="rebootAll">Reboot all Pis</button></div>
+  <p class="bad error" role="alert"></p>
+  <div class="actions"><button type="button" data-close>Cancel</button><button class="main">Save</button></div>
+</form></dialog>
+
+<dialog id="passwordDialog" aria-labelledby="passwordTitle"><form method="dialog">
+  <h2 id="passwordTitle"></h2>
+  <label class="field" id="currentField">Current password<input type="password" id="currentPassword" autocomplete="current-password"></label>
+  <label class="field">New password<input type="password" id="newPassword" autocomplete="new-password"><span class="soft" id="newHint"></span></label>
+  <label class="field">New password again<input type="password" id="newPassword2" autocomplete="new-password"></label>
+  <p class="bad error" role="alert"></p>
+  <div class="actions"><button type="button" data-close>Cancel</button><button class="main">Save</button></div>
+</form></dialog>
+
+<dialog id="playlistDialog" aria-labelledby="playlistTitle"><form method="dialog">
+  <h2 id="playlistTitle"></h2>
+  <label class="field">Name<input id="playlistName" maxlength="60" autocomplete="off" required></label>
+  <div class="field"><ol id="items"></ol><span id="total" class="soft" role="status"></span></div>
+  <div class="field"><label for="itemPick">Add a video or photo</label><div class="join"><select id="itemPick"></select><button type="button" id="itemAdd">Add</button></div></div>
+  <p class="bad error" role="alert"></p>
+  <div class="actions"><button type="button" data-close>Cancel</button><button class="main">Save</button></div>
+</form></dialog>
+
+<dialog id="ruleDialog" aria-labelledby="ruleTitle"><form method="dialog">
+  <h2 id="ruleTitle"></h2>
+  <label class="field">Play<select id="rulePlay"></select></label>
+  <fieldset><legend>On these days</legend><div id="ruleDays" class="days"></div></fieldset>
+  <div class="field"><div class="times"><label class="field">From<input type="time" id="ruleFrom" required></label><label class="field">To<input type="time" id="ruleTo" required></label></div>
+    <span id="ruleNight" class="soft"></span></div>
+  <fieldset><legend>On these screens</legend><label class="check"><input type="checkbox" id="ruleAll">All screens</label><div id="ruleScreens"></div></fieldset>
+  <p class="bad error" role="alert"></p>
+  <div class="actions"><button type="button" data-close>Cancel</button><button class="main">Save</button></div>
 </form></dialog>
 
 <script>
 const $ = id => document.getElementById(id);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 // Buttons and lists get a key, so keyboard focus survives a redraw.
-const control = (tag, key, text) => { const e = el(tag, text); e.dataset.key = key; return e; };
-let failed = "", state = null, pressing = false;
+const control = (tag, key, text, run, label) => {
+  const e = el(tag, text); e.dataset.key = key; if (run) e.onclick = run; if (label) e.setAttribute("aria-label", label); return e;
+};
+const setText = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
+let failed = "", info = "", state = null, pressing = false;
 
-const piSettings = (s, name) => ({ label: "", off: [], ...(s.pis || {})[name] });
+const piSettings = (s, name) => ({ label: "", off: [], rotate: [0, 0], ...(s.pis || {})[name] });
 const title = (s, name) => piSettings(s, name).label || name;
+const gb = bytes => (bytes / 1e9).toFixed(1) + " GB";
+const length = sec => sec < 60 ? `${+sec.toFixed(1)} s` : `${Math.floor(Math.round(sec) / 60)} min ${Math.round(sec) % 60} s`;
 
-async function put(url, body) {
-  failed = "";
+// Changes something and returns what went wrong, or "".
+async function change(url, body) {
+  failed = info = "";
+  let error = "";
   try {
     const r = await fetch(url, { method: "PUT", body: JSON.stringify(body || {}) });
-    if (!r.ok) failed = (await r.json()).error;
-  } catch { failed = "This Pi is not answering."; }
+    if (!r.ok) error = (await r.json()).error || "That did not work.";
+  } catch { error = "This Pi is not answering."; }
+  return error;
+}
+async function put(url, body, done) {
+  failed = await change(url, body);
+  if (!failed && done) info = done;
   await refresh(true);
 }
 
-function drawScreen(s, name, n, i) {
-  const live = (n.screens || [])[i] || {}, assigned = (s.screens[name] || [])[i] || "";
-  const box = el("div", null, "screen"), tv = el("div", null, "tv"), sel = control("select", `screen ${name} ${i}`);
-  let text = "Offline", cls = "";
-  if (n.online && live.error != null) {
+// ---- what a screen can play: a file, or "playlist:<id>"
+const playlistOf = (s, ref) => ref?.startsWith("playlist:") ? (s.playlists || {})[ref.slice(9)] : null;
+const exists = (s, ref) => !!(playlistOf(s, ref) || s.files[ref]);
+const refName = (s, ref) => playlistOf(s, ref)?.name || (ref.startsWith("playlist:") ? "Deleted playlist" : ref);
+const itemLength = (s, item) => { const f = s.files[item.file]; return !f ? 0 : f.image ? item.seconds || 10 : f.duration; };
+const refLength = (s, ref) => playlistOf(s, ref) ? playlistOf(s, ref).items.reduce((sum, i) => sum + itemLength(s, i), 0) : s.files[ref]?.duration || 0;
+
+function fillChoices(sel, s, first, value, playlists = true) {
+  const group = (label, options) => { const g = el("optgroup"); g.label = label; g.append(...options); return options.length ? [g] : []; };
+  const files = image => Object.keys(s.files).filter(f => !!s.files[f].image === image).map(f => new Option(f, f));
+  const lists = Object.entries(s.playlists || {}).map(([id, p]) => new Option(p.name, "playlist:" + id));
+  sel.replaceChildren(...first, ...group("Playlists", playlists ? lists : []), ...group("Videos", files(false)), ...group("Photos", files(true)));
+  if (value && ![...sel.options].some(o => o.value === value)) sel.append(new Option(refName(s, value) + " (missing)", value));
+  if (value != null) sel.value = value;
+}
+
+// ---- schedule
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+function masterClock(s) {
+  if (!s.clock?.time) return null;
+  const [date, time] = s.clock.time.split("T"), [y, m, d] = date.split("-").map(Number);
+  return { day: (new Date(y, m - 1, d).getDay() + 6) % 7, time };
+}
+function isActive(s, rule) {
+  const now = masterClock(s);
+  if (!now) return false;
+  const today = rule.days.includes(now.day), yesterday = rule.days.includes((now.day + 6) % 7);
+  return rule.from < rule.to ? today && rule.from <= now.time && now.time < rule.to : today && now.time >= rule.from || yesterday && now.time < rule.to;
+}
+const activeRule = (s, node, i) => (s.schedule || []).find(r => isActive(s, r) && (!r.screens.length || r.screens.some(([n, x]) => n === node && x === i)));
+function dayText(days) {
+  const d = [...days].sort();
+  if (d.length === 7) return "Every day";
+  if (d.length > 2 && d.at(-1) - d[0] === d.length - 1) return `${DAYS[d[0]]} to ${DAYS[d.at(-1)]}`;
+  return d.map(i => DAYS[i]).join(", ");
+}
+const screenName = (s, [node, i]) => `${title(s, node)} HDMI ${i}`;
+
+// ---- drawing
+function screenStatus(s, n, live, wanted, rule) {
+  if (!n.online) return ["Offline", ""];
+  if (rule?.play === "off") return ["Off by schedule", ""];
+  if (wanted && !exists(s, wanted)) return [wanted.startsWith("playlist:") ? "This playlist is gone, pick something else" : "This file is missing, upload it again", "bad"];
+  if (live.error != null) {
     const ms = Math.round(Math.abs(live.error) * 1000);
-    [text, cls] = ms <= 50 ? [`In sync, ${ms} ms off`, "good"] : [`Catching up, ${ms} ms off`, "bad"];
-  } else if (n.online) {
-    text = live.message === "no video" ? (assigned ? "Waiting for the video" : "Ready") : live.message ? live.message[0].toUpperCase() + live.message.slice(1) : "Starting";
-    if (assigned && live.message !== "loading") cls = "bad";
+    return ms <= 50 ? [`In sync, ${ms} ms off`, "good"] : [`Catching up, ${ms} ms off`, "bad"];
   }
-  const missing = assigned && !s.files[assigned];
-  if (missing) [text, cls] = ["This video is missing, upload it again", "bad"];
-  const top = el("div");
-  top.append(el("div", "HDMI " + i, "soft"), el("strong", n.online && live.file || assigned || "No video"));
-  tv.append(top, el("span", text, cls));
-  sel.setAttribute("aria-label", `Video for ${title(s, name)}, HDMI ${i}`);
-  sel.append(new Option("No video", ""), ...Object.keys(s.files).map(f => new Option(f, f)));
-  if (missing) sel.append(new Option(assigned + " (missing)", assigned));
-  sel.value = assigned;
+  const m = live.message;
+  if (!m) return ["Starting", ""];
+  if (m === "no video") return wanted ? ["Waiting for the file", "bad"] : ["Ready", ""];
+  return [m[0].toUpperCase() + m.slice(1), m === "playing" ? "good" : !wanted || m === "loading" ? "" : "bad"];
+}
+
+function drawScreen(s, name, n, i) {
+  const live = (n.screens || [])[i] || {}, assigned = (s.screens[name] || [])[i] || "", rule = activeRule(s, name, i);
+  const wanted = rule ? rule.play === "off" ? "" : rule.play : assigned;
+  const box = el("div", null, "screen"), tv = el("div", null, "tv"), top = el("div");
+  const sel = control("select", `screen ${name} ${i}`, null, null, `${title(s, name)}, HDMI ${i}, plays normally`);
+  const [text, cls] = screenStatus(s, n, live, wanted, rule), list = wanted && playlistOf(s, wanted);
+  top.append(el("div", `HDMI ${i}${rule ? ", by schedule" : ""}`, "soft"),
+    el("strong", rule?.play === "off" ? "Screen off" : list ? list.name : n.online && live.file || (wanted ? refName(s, wanted) : "Nothing to play")));
+  if (list && n.online && live.file) top.append(el("div", live.items > 1 ? `${live.item} of ${live.items}: ${live.file}` : live.file, "soft clip"));
+  tv.append(top, el("span", text, cls || "soft"));
+  fillChoices(sel, s, [new Option("Nothing", "")], assigned);
   sel.onchange = () => { const file = sel.value; sel.blur(); put("/api/assign", { node: name, index: i, file }); };
   box.append(tv, sel);
   return box;
@@ -162,18 +298,23 @@ function drawScreen(s, name, n, i) {
 
 function drawPi(s, name, n) {
   const box = el("section", null, "pi"), about = el("div", null, "about"), actions = el("div", null, "actions");
-  about.append(el("h3", title(s, name)), el("span", n.online ? "Online" : "Offline", n.online ? "good" : "bad"),
-    el("span", name === s.master ? "Master" : "Slave", "soft"));
-  if (title(s, name) !== name) about.append(el("span", name, "soft"));
-  if (n.ip) about.append(el("span", n.ip, "soft"));
-  if (!n.online) {
-    const b = control("button", "remove " + name, "Remove");
-    b.onclick = () => put("/api/forget", { node: name }); actions.append(b);
-  }
-  const edit = control("button", "edit " + name, "Edit");
-  edit.setAttribute("aria-label", "Edit " + title(s, name));
-  edit.onclick = () => openPi(name); actions.append(edit);
-  if (n.problem) about.append(el("span", n.problem, "bad"));
+  const h = n.health || {}, line = (text, cls = "soft") => about.append(el("span", text, cls));
+  about.append(el("h3", title(s, name)));
+  line(n.online ? "Online" : "Offline", n.online ? "good" : "bad");
+  line([name === s.master ? "Master" : "Slave", title(s, name) !== name && name].filter(Boolean).join(", "));
+  if (n.ip) line(n.ip);
+  if (n.online) {
+    const health = [h.temp != null && `${Math.round(h.temp)} °C`, h.free != null && `${gb(h.free)} free`].filter(Boolean).join(", ");
+    if (health) line(health);
+    if (h.power === "low") line("Not enough power, use a better power supply", "bad");
+    else if (h.power === "was low") line("Had too little power since it started", "bad");
+    if (h.hot) line("Too hot, running slower", "bad");
+    if (n.backup) line(n.backup[0] < n.backup[1] ? `Backup, ${n.backup[0]} of ${n.backup[1]} files copied` : "Backup, up to date");
+    if (n.version && s.version && n.version !== s.version) line("Updating");
+    if (n.problem) line(n.problem, "bad");
+    actions.append(control("button", "identify " + name, "Identify", () => identify(name), "Identify " + title(s, name)));
+  } else actions.append(control("button", "remove " + name, "Remove", () => put("/api/forget", { node: name }), "Remove " + title(s, name)));
+  actions.append(control("button", "edit " + name, "Edit", () => openPi(name), "Edit " + title(s, name)));
   about.append(actions); box.append(about);
 
   // Show ports that have a screen or a video. Empty and turned off ports stay out of the way.
@@ -186,33 +327,78 @@ function drawPi(s, name, n) {
   return box;
 }
 
+// One line in a list: a name, soft details below it and buttons.
+function listRow(name, details, buttons) {
+  const row = el("div", null, "file"), text = el("div", name, "name"), actions = el("div", null, "actions");
+  for (const [d, cls] of details) if (d) text.append(el("div", d, cls || "soft"));
+  actions.append(...buttons); row.append(text, actions);
+  return row;
+}
+const fill = (id, rows, empty) => $(id).replaceChildren(...(rows.length ? rows : [el("p", empty, "empty")]));
+
+function usedRefs(s) {
+  return Object.keys(s.screens).flatMap(name => [0, 1].map(i => {
+    const rule = activeRule(s, name, i);
+    return piSettings(s, name).off.includes(i) || rule?.play === "off" ? null : rule ? rule.play : s.screens[name][i];
+  })).filter(ref => ref && exists(s, ref));
+}
+
 function draw(s) {
   state = s;
+  document.title = "pisync";
   const focused = document.activeElement?.dataset?.key, notes = [], nodes = Object.entries(s.nodes);
-  const used = [...new Set(Object.entries(s.screens).flatMap(([name, pair]) => pair.filter((f, i) => f && !piSettings(s, name).off.includes(i))))]
-    .map(f => s.files[f]).filter(Boolean);
-  if (used.length && Math.max(...used.map(f => f.duration)) - Math.min(...used.map(f => f.duration)) > 0.05)
-    notes.push("The videos have different lengths, so they won't restart at the same moment.");
+  const lengths = usedRefs(s).map(ref => refLength(s, ref)).filter(Boolean);     // a single photo has no length
+  if (lengths.length && Math.max(...lengths) - Math.min(...lengths) > 0.05)
+    notes.push("The videos or playlists on the screens have different lengths, so they won't restart at the same moment.");
   if (s.moving) notes.push(`${title(s, s.moving)} is becoming the master. Nothing can be changed until that is done, and the screens go black for a moment.`);
   if (s.trouble) notes.push(s.trouble);
   if (failed) notes.push(failed);
-  if ($("notice").textContent !== notes.join(" ")) $("notice").textContent = notes.join(" ");
-  $("summary").textContent = `${nodes.filter(([, n]) => n.online).length} of ${nodes.length} Pis online`;
+  setText("notice", notes.join(" ")); setText("info", info);
+  $("open").hidden = s.protected !== false;
+  setText("summary", `${nodes.filter(([, n]) => n.online).length} of ${nodes.length} Pis online`);
+
+  const waiting = s.waiting || [];
+  $("waitingPart").hidden = !waiting.length;
+  $("waiting").replaceChildren(...waiting.map(w => listRow(w.name, [[w.ip]], [
+    control("button", "approve " + w.token, "Approve", () => put("/api/approve", { token: w.token, ok: true }), "Approve " + w.name),
+    control("button", "refuse " + w.token, "Refuse", () => put("/api/approve", { token: w.token, ok: false }), "Refuse " + w.name)])));
 
   nodes.sort(([a], [b]) => (b === s.master) - (a === s.master) || title(s, a).localeCompare(title(s, b), undefined, { numeric: true }));
   $("nodes").replaceChildren(...nodes.map(([name, n]) => drawPi(s, name, n)));
 
-  const files = Object.entries(s.files).map(([name, f]) => {
-    const row = el("div", null, "file"), text = el("div", name), b = control("button", "delete " + name, "Delete");
-    text.append(el("div", `${f.duration.toFixed(2)} s, ${f.width}x${f.height}, ${f.fps} fps, ${f.codec}, ${(f.size / 1e6).toFixed(0)} MB`, "soft"));
-    if (f.codec !== "h264" || f.width * f.height > 1920 * 1088 || f.fps > 30.1)
-      text.append(el("div", "May stutter. Best is H.264, 1080p, 30 fps or lower.", "bad"));
-    b.setAttribute("aria-label", "Delete " + name);
-    b.onclick = () => confirm(`Delete ${name} from all Pis?`) && put("/api/delete", { name });
-    row.append(text, b); return row;
-  });
-  $("files").replaceChildren(...(files.length ? files : [el("p", "No videos yet. Add them with the button, or drop them on this page.", "empty")]));
-  $("free").textContent = (s.free / 1e9).toFixed(1) + " GB free on the master";
+  fill("playlists", Object.entries(s.playlists || {}).map(([id, p]) => {
+    const missing = p.items.filter(i => !s.files[i.file]).length;
+    return listRow(p.name, [[`${p.items.length} ${p.items.length === 1 ? "item" : "items"}, ${length(refLength(s, "playlist:" + id))}`],
+      [missing && `${missing} missing ${missing === 1 ? "file" : "files"}`, "bad"]], [
+      control("button", "playlist " + id, "Edit", () => openPlaylist(id), "Edit " + p.name),
+      control("button", "drop " + id, "Delete", () => confirm(`Delete the playlist ${p.name}? The videos and photos in it stay.`) && put("/api/playlist-delete", { id }), "Delete " + p.name)]);
+  }), "No playlists yet. Make one to play several videos or photos in a row.");
+
+  const now = masterClock(s), rules = s.schedule || [];
+  setText("clock", now ? `It is ${DAY_NAMES[now.day]} ${now.time} in ${(s.clock.zone || "the time zone of the master").replaceAll("_", " ")}` : "");
+  $("clockWarning").hidden = !(rules.length && s.clock?.synced === false);
+  fill("rules", rules.map((r, i) => {
+    const name = r.play === "off" ? "Screen off" : refName(s, r.play), move = by => () => {
+      const next = [...rules]; next.splice(i + by, 0, ...next.splice(i, 1)); put("/api/schedule", { rules: next });
+    };
+    const up = control("button", `up ${i}`, "↑", move(-1), `Move ${name} up`), down = control("button", `down ${i}`, "↓", move(1), `Move ${name} down`);
+    up.disabled = i === 0; down.disabled = i === rules.length - 1; up.className = down.className = "icon";
+    return listRow(name, [[`${dayText(r.days)}, ${r.from === "00:00" && r.to === "00:00" ? "all day" : `${r.from} to ${r.to}${r.from >= r.to ? " the next day" : ""}`}`],
+      [r.screens.length ? r.screens.map(x => screenName(s, x)).join(", ") : "All screens"],
+      [r.play !== "off" && !exists(s, r.play) && "This is missing, pick something else", "bad"], [isActive(s, r) && "Active now", "good"]], [
+      ...(rules.length > 1 ? [up, down] : []),
+      control("button", `rule ${i}`, "Edit", () => openRule(i), "Edit " + name),
+      control("button", `unrule ${i}`, "Delete", () => confirm("Delete this rule?") && put("/api/schedule", { rules: rules.filter((_, x) => x !== i) }), "Delete " + name)]);
+  }), "No rules. Screens always play what you pick above.");
+  if (rules.length > 1) $("rules").append(el("p", "If rules overlap, the upper one counts.", "soft hint"));
+
+  fill("files", Object.entries(s.files).map(([name, f]) => listRow(name, f.image
+    ? [[`Photo, ${f.width}x${f.height}, ${(f.size / 1e6).toFixed(1)} MB`]]
+    : [[`${f.duration.toFixed(2)} s, ${f.width}x${f.height}, ${f.fps} fps, ${f.codec}, ${(f.size / 1e6).toFixed(0)} MB`],
+      [(f.codec !== "h264" || f.width * f.height > 1920 * 1088 || f.fps > 30.1) && "May stutter. Best is H.264, 1080p, 30 fps or lower.", "bad"]],
+    [control("button", "delete " + name, "Delete", () => confirm(`Delete ${name} from all Pis?`) && put("/api/delete", { name }), "Delete " + name)])),
+    "Nothing here yet. Add videos and photos with the button, or drop them on this page.");
+  setText("free", gb(s.free) + " free on the master");
   if (focused) [...document.querySelectorAll("[data-key]")].find(e => e.dataset.key === focused)?.focus({ preventScroll: true });
 }
 
@@ -221,101 +407,298 @@ let slave = null;
 function drawSlave(s) {
   slave = s;
   document.title = s.name + " - pisync";
-  $("slaveName").textContent = s.name;
-  $("slaveText").textContent = s.online ? `Slave of ${s.master}, connected` : `Slave of ${s.master}, which is not answering`;
-  $("slaveText").className = s.online ? "soft" : "bad";
-  const problem = [s.problem, failed].filter(Boolean).join(" ");
-  if ($("slaveProblem").textContent !== problem) $("slaveProblem").textContent = problem;
-  $("openMaster").hidden = !(s.online && s.address);
+  setText("slaveName", s.name);
+  $("slaveLogout").hidden = !s.protected;
+  setText("slaveText", s.waiting ? `Slave of ${s.master}, waiting for approval on its dashboard` : `Slave of ${s.master}, ${s.online ? "connected" : "which is not answering"}`);
+  $("slaveText").className = s.online && !s.waiting ? "soft" : "bad";
+  setText("slaveProblem", [s.problem, failed].filter(Boolean).join(" "));
+  $("openMaster").hidden = !((s.online || s.waiting) && s.address);
   $("masterLink").href = `http://${s.address}:${s.port}/`;
-  $("claimText").textContent = s.online
+  setText("claimText", s.online
     ? "Copies all videos and settings from the current master, which then becomes a slave. The other Pis follow by themselves."
-    : "The master can't be reached, so only the settings and the videos that play on this Pi are kept. Upload the others again and add the other Pis on the dashboard.";
+    : "This Pi is not connected to a master, so only the settings and the videos that are on this Pi are kept. If this Pi is the backup, that is all of them. Add the other Pis on the dashboard afterwards.");
 }
 $("followForm").onsubmit = e => { e.preventDefault(); put("/api/setup", { role: "slave", hosts: [$("followHost").value] }); };
 $("claim").onclick = () => confirm(`Make ${slave.name} the master?\n\n${$("claimText").textContent}`) && put("/api/setup", { role: "master" });
 
+// ---- which page to show
+function show(view) {
+  const before = ["login", "slave", "dashboard"].find(v => !$(v).hidden);
+  if (before === view) return;
+  for (const v of ["login", "slave", "dashboard"]) $(v).hidden = v !== view;
+  if (view !== "dashboard") document.querySelectorAll("dialog[open]").forEach(d => d.close());
+  if (view === "login") { $("loginPassword").value = ""; $("loginPassword").focus(); }
+}
 async function refresh(force) {
   const busy = () => force !== true && (pressing || document.activeElement?.dataset?.key?.startsWith("screen "));
   if (busy()) return;
   try {
-    let r = await fetch("/api/overview");
-    const isSlave = r.status === 404;
-    if (isSlave) r = await fetch("/api/node");
-    const s = await r.json();
+    const r = await fetch("/api/overview");
+    if (r.ok) { const s = await r.json(); if (!busy()) { show("dashboard"); draw(s); } return; }
+    const node = await (await fetch("/api/node")).json();
     if (busy()) return;
-    $("dashboard").hidden = isSlave; $("slave").hidden = !isSlave;
-    if (isSlave) { document.querySelectorAll("dialog[open]").forEach(d => d.close("")); drawSlave(s); } else draw(s);
-  } catch { $("notice").textContent = $("slaveProblem").textContent = "This Pi is not answering."; }
+    if (node.login === false) { document.title = node.name + " - pisync"; setText("loginName", node.name); show("login"); }
+    else if (node.role === "slave") { show("slave"); drawSlave(node); }
+    else throw 0;
+  } catch { setText("notice", "This Pi is not answering."); setText("slaveProblem", "This Pi is not answering."); }
 }
 // Don't redraw between pressing and releasing a button, or the click gets lost.
 addEventListener("pointerdown", () => pressing = true);
 for (const e of ["pointerup", "pointercancel"]) addEventListener(e, () => setTimeout(() => pressing = false));
 
-// ---- settings
+$("login").onsubmit = async e => {
+  e.preventDefault();
+  const button = $("login").querySelector("button");
+  button.disabled = true;
+  const error = await change("/api/login", { password: $("loginPassword").value });
+  button.disabled = false;
+  setText("loginError", error);
+  if (error) $("loginPassword").select(); else refresh(true);
+};
+$("logout").onclick = $("slaveLogout").onclick = () => put("/api/logout");
+
+// ---- dialogs. save returns what is wrong, or "" to close.
+const problemIn = (id, text) => $(id).querySelector(".error").textContent = text;
+function open(id) { problemIn(id, ""); $(id).showModal(); }
+function onSave(id, save) {
+  $(id).querySelector("form").onsubmit = async e => {
+    e.preventDefault();
+    const button = $(id).querySelector(".main:not([type=button])");
+    button.disabled = true;
+    const error = await save();
+    button.disabled = false;
+    problemIn(id, error);
+    if (!error) $(id).close();
+    refresh(true);
+  };
+}
+document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => b.closest("dialog").close());
+const checkbox = (text, checked) => {
+  const label = el("label", null, "check"), box = el("input");
+  box.type = "checkbox"; box.checked = checked; label.append(box, text); return label;
+};
+const ticked = id => [...$(id).querySelectorAll("input[type=checkbox]")].flatMap((b, i) => b.checked ? [i] : []);
+
+// ---- one Pi
+const command = (node, action, done) => put("/api/command", { node, do: action }, done);
+const identify = node => command(node, "identify", node ? `${title(state, node)} shows its name on its screens now.` : "Every screen shows its name now.");
+$("identifyAll").onclick = () => identify(null);
+
 let editing = "";
 function openPi(name) {
-  const p = piSettings(state, name), live = state.nodes[name]?.screens || [];
+  const p = piSettings(state, name), n = state.nodes[name] || {}, live = n.screens || [], isMaster = name === state.master;
   editing = name;
   $("piTitle").textContent = "Edit " + title(state, name);
   $("piLabel").value = p.label; $("piLabel").placeholder = name;
   $("piPorts").replaceChildren(...[0, 1].map(i => {
-    const label = el("label", null, "check"), box = el("input");
-    box.type = "checkbox"; box.checked = !p.off.includes(i);
-    label.append(box, "HDMI " + i);
+    const row = el("div", null, "port"), label = checkbox("HDMI " + i, !p.off.includes(i)), turn = el("select");
     if (live[i]?.connected != null) label.append(el("span", live[i].connected ? "Screen connected" : "Nothing connected", "soft"));
-    return label;
+    turn.append(...[0, 90, 180, 270].map(d => new Option({ 0: "Not turned", 90: "Turned clockwise", 180: "Upside down", 270: "Turned counterclockwise" }[d], d)));
+    turn.value = p.rotate?.[i] || 0; turn.setAttribute("aria-label", `Rotation of HDMI ${i}`);
+    row.append(label, turn);
+    return row;
   }));
-  const isMaster = name === state.master;
-  $("promote").hidden = isMaster; $("promote").disabled = !state.nodes[name]?.online || !!state.moving;
+  $("promote").hidden = isMaster; $("promote").disabled = !n.online || !!state.moving;
   $("piRoleText").textContent = isMaster ? "This Pi is the master. To change that, edit the Pi that should take over."
     : "This Pi is a slave. As master, it stores all videos and runs this dashboard.";
-  $("piDialog").returnValue = ""; $("piDialog").showModal();
+  $("piPower").hidden = !n.online;
+  open("piDialog");
 }
-$("piDialog").onclose = () => {
-  if ($("piDialog").returnValue !== "save") return;
-  const off = [...$("piPorts").querySelectorAll("input")].flatMap((b, i) => b.checked ? [] : [i]);
-  put("/api/pi", { node: editing, label: $("piLabel").value, off });
-};
+onSave("piDialog", () => {
+  const used = ticked("piPorts");
+  return change("/api/pi", { node: editing, label: $("piLabel").value, off: [0, 1].filter(i => !used.includes(i)),
+    rotate: [...$("piPorts").querySelectorAll("select")].map(x => +x.value) });
+});
 $("promote").onclick = () => {
   const text = `Make ${title(state, editing)} the master?\n\nIt first copies all videos and settings, which can take a few minutes. Then this dashboard moves to http://${state.nodes[editing].ip}:${location.port || 80} and ${title(state, state.master)} becomes a slave.`;
-  if (confirm(text)) { $("piDialog").close(""); put("/api/promote", { node: editing }); }
+  if (confirm(text)) { $("piDialog").close(); put("/api/promote", { node: editing }); }
 };
-$("addPi").onclick = () => { $("addHost").value = ""; $("addDialog").returnValue = ""; $("addDialog").showModal(); };
-$("addDialog").onclose = () => { if ($("addDialog").returnValue === "save" && $("addHost").value.trim()) put("/api/add", { host: $("addHost").value }); };
+$("reboot").onclick = () => {
+  if (confirm(`Reboot ${title(state, editing)}? Its screens are black for about a minute.`)) { $("piDialog").close(); command(editing, "reboot", `${title(state, editing)} is rebooting.`); }
+};
+$("shutdown").onclick = () => {
+  const extra = editing === state.master ? " It is the master, so this dashboard stops working until then." : "";
+  if (confirm(`Shut down ${title(state, editing)}?\n\nTo start it again, someone has to unplug its power and plug it back in.${extra}`)) {
+    $("piDialog").close(); command(editing, "shutdown", `${title(state, editing)} is shutting down.`);
+  }
+};
+$("addPi").onclick = () => { $("addHost").value = $("addPassword").value = ""; open("addDialog"); };
+onSave("addDialog", () => change("/api/add", { host: $("addHost").value, password: $("addPassword").value }));
+
+// ---- settings
 $("settings").onclick = () => {
   if (!state) return;
-  const sel = $("hwdec");
+  const sel = $("hwdec"), slaves = Object.keys(state.nodes).filter(n => n !== state.master);
   if (![...sel.options].some(o => o.value === state.hwdec)) sel.append(new Option(state.hwdec, state.hwdec));
   sel.value = state.hwdec;
-  $("mainDialog").returnValue = ""; $("mainDialog").showModal();
+  if (state.backup && !slaves.includes(state.backup)) slaves.push(state.backup);
+  $("backup").replaceChildren(...(state.backup == null ? [new Option("Automatic, the first slave", "auto")] : []), new Option("No backup", ""), ...slaves.map(n => new Option(title(state, n), n)));
+  $("backup").value = state.backup ?? "auto";
+  drawZones();
+  $("passwordText").textContent = state.protected ? "This page has a password. It works on every Pi." : "This page has no password.";
+  $("password").textContent = state.protected ? "Change password" : "Set a password";
+  $("logout").hidden = !state.protected;
+  $("updateText").textContent = state.protected ? "To update all Pis, choose the ZIP file of a new pisync version. The screens go black for a moment."
+    : "To update all Pis from here, set a password first.";
+  $("update").disabled = !state.protected;
+  open("mainDialog");
 };
-$("mainDialog").onclose = () => { if ($("mainDialog").returnValue === "save") put("/api/settings", { hwdec: $("hwdec").value }); };
-document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => b.closest("dialog").close(""));
+// The list of time zones is long and never changes, so it is only fetched once.
+let zones = null;
+async function drawZones() {
+  const sel = $("timezone"), chosen = state.timezone || "";
+  sel.replaceChildren(new Option(chosen.replaceAll("_", " ") || "Same as the master", chosen));
+  try { zones ||= await (await fetch("/api/timezones")).json(); } catch { return; }
+  if (!zones.zones) { zones = null; return; }
+  const groups = new Map();
+  for (const z of zones.zones) {
+    const [region, ...city] = z.split("/");
+    if (!groups.has(region)) { const g = el("optgroup"); g.label = city.length ? region : "General"; groups.set(region, g); }
+    groups.get(region).append(new Option(z.replaceAll("_", " "), z));
+  }
+  const picked = sel.value;
+  sel.replaceChildren(new Option(`Same as the master (${zones.system.replaceAll("_", " ")})`, ""), ...groups.values());
+  sel.value = picked;
+}
+onSave("mainDialog", () => change("/api/settings", { timezone: $("timezone").value, hwdec: $("hwdec").value, backup: $("backup").value === "auto" ? null : $("backup").value }));
 $("restart").onclick = () => put("/api/restart");
+$("rebootAll").onclick = () => {
+  if (confirm("Reboot all Pis? All screens are black for about a minute.")) { $("mainDialog").close(); command(null, "reboot", "All Pis are rebooting. This page comes back in about a minute."); }
+};
+$("password").onclick = $("openPassword").onclick = () => {
+  $("mainDialog").close();
+  $("passwordTitle").textContent = state.protected ? "Change password" : "Set a password";
+  $("currentField").hidden = !state.protected;
+  $("newHint").textContent = state.protected ? "Leave both empty to remove the password." : "";
+  for (const id of ["currentPassword", "newPassword", "newPassword2"]) $(id).value = "";
+  open("passwordDialog");
+};
+onSave("passwordDialog", async () => {
+  const password = $("newPassword").value;
+  if (password !== $("newPassword2").value) return "The two new passwords are not the same.";
+  if (!password && !state.protected) return "Type a password.";
+  if (!password && !confirm("Remove the password? Anyone on this network can then change everything.")) return "Nothing was changed.";
+  const error = await change("/api/password", { current: $("currentPassword").value, password });
+  if (!error) info = password ? "The password is saved." : "The password is removed.";
+  return error;
+});
+$("update").onclick = () => $("updatePick").click();
+$("updatePick").onchange = async e => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  $("update").disabled = true; $("update").textContent = "Updating";
+  const error = await transfer("/api/update", file);
+  $("update").disabled = false; $("update").textContent = "Choose update file";
+  if (error) return problemIn("mainDialog", error);
+  $("mainDialog").close();
+  failed = ""; info = "The update is installed. All Pis restart now, reload this page in a minute.";
+  setText("info", info);
+};
+
+// ---- playlists
+let playlistId = null, items = [];
+function openPlaylist(id) {
+  const p = state.playlists?.[id];
+  playlistId = id; items = p ? p.items.map(i => ({ ...i })) : [];
+  $("playlistTitle").textContent = p ? "Edit playlist" : "New playlist";
+  $("playlistName").value = p ? p.name : "";
+  fillChoices($("itemPick"), state, [], null, false);
+  $("itemAdd").disabled = !$("itemPick").options.length;
+  drawItems(); open("playlistDialog");
+}
+function drawItems(focus) {
+  $("items").replaceChildren(...items.map((item, i) => {
+    const f = state.files[item.file], li = el("li"), name = el("span", item.file, "name");
+    const button = (text, label, run, off) => { const b = el("button", text, "icon"); b.type = "button"; b.disabled = off; b.dataset.item = label + i; b.setAttribute("aria-label", `${label} ${item.file}`); b.onclick = run; return b; };
+    const move = by => () => { items.splice(i + by, 0, ...items.splice(i, 1)); drawItems((by < 0 ? "Move up" : "Move down") + (i + by)); };
+    li.append(name);
+    if (!f) name.append(el("div", "Missing, it is skipped", "bad"));
+    else if (f.image) {
+      const sec = el("input"); sec.type = "number"; sec.min = 1; sec.max = 86400; sec.step = "any"; sec.required = true; sec.value = item.seconds || 10;
+      sec.setAttribute("aria-label", `Seconds to show ${item.file}`);
+      sec.oninput = () => { item.seconds = +sec.value; drawTotal(); };
+      li.append(sec, el("span", "s", "soft"));
+    } else li.append(el("span", length(f.duration), "soft"));
+    li.append(button("↑", "Move up", move(-1), i === 0), button("↓", "Move down", move(1), i === items.length - 1),
+      button("✕", "Remove", () => { items.splice(i, 1); drawItems("Remove" + Math.min(i, items.length - 1)); }, false));
+    return li;
+  }));
+  $("items").hidden = !items.length;
+  drawTotal();
+  if (focus) {
+    const b = [...$("items").querySelectorAll("button")].find(x => x.dataset.item === focus);
+    (b && !b.disabled ? b : b?.parentElement.querySelector("button:not(:disabled)") || $("itemPick")).focus();
+  }
+}
+const drawTotal = () => setText("total", items.length ? `Total ${length(items.reduce((sum, i) => sum + itemLength(state, i), 0))}. To stay in sync, playlists on different screens need the same total.` : "Nothing in it yet.");
+$("addPlaylist").onclick = () => openPlaylist(null);
+$("itemAdd").onclick = () => { if ($("itemPick").value) { items.push({ file: $("itemPick").value, seconds: 10 }); drawItems(); } };
+onSave("playlistDialog", () => items.length ? change("/api/playlist", { id: playlistId, name: $("playlistName").value.trim(), items }) : "Add at least one video or photo.");
+
+// ---- schedule rules
+let ruleIndex = -1, ruleTargets = [];
+function openRule(i) {
+  const r = state.schedule?.[i] || { days: [0, 1, 2, 3, 4, 5, 6], from: "22:00", to: "07:00", play: "off", screens: [] };
+  ruleIndex = i;
+  $("ruleTitle").textContent = i < 0 ? "New rule" : "Edit rule";
+  fillChoices($("rulePlay"), state, [new Option("Screen off", "off")], r.play);
+  $("ruleDays").replaceChildren(...DAYS.map((d, x) => checkbox(d, r.days.includes(x))));
+  $("ruleFrom").value = r.from; $("ruleTo").value = r.to;
+  // Screens in use, plus the ones the rule already has.
+  ruleTargets = Object.entries(state.nodes).flatMap(([node, n]) => [0, 1].filter(x => !piSettings(state, node).off.includes(x)
+    && ((state.screens[node] || [])[x] || n.screens?.[x] && n.screens[x].connected !== false)).map(x => [node, x]));
+  for (const t of r.screens) if (!ruleTargets.some(([n, x]) => n === t[0] && x === t[1])) ruleTargets.push(t);
+  $("ruleScreens").replaceChildren(...ruleTargets.map(t => checkbox(screenName(state, t), r.screens.some(([n, x]) => n === t[0] && x === t[1]))));
+  $("ruleAll").checked = !r.screens.length;
+  drawRule(); open("ruleDialog");
+}
+function drawRule() {
+  $("ruleScreens").hidden = $("ruleAll").checked;
+  setText("ruleNight", $("ruleFrom").value > $("ruleTo").value ? "This ends the next day. The days above are the ones it starts on."
+    : $("ruleFrom").value && $("ruleFrom").value === $("ruleTo").value ? "The same time twice means 24 hours." : "");
+}
+for (const id of ["ruleAll", "ruleFrom", "ruleTo"]) $(id).oninput = drawRule;
+$("addRule").onclick = () => openRule(-1);
+onSave("ruleDialog", () => {
+  const rule = { days: ticked("ruleDays"), from: $("ruleFrom").value, to: $("ruleTo").value, play: $("rulePlay").value,
+    screens: $("ruleAll").checked ? [] : ticked("ruleScreens").map(i => ruleTargets[i]) };
+  if (!rule.days.length) return "Pick at least one day.";
+  if (!$("ruleAll").checked && !rule.screens.length) return "Pick at least one screen.";
+  const rules = [...(state.schedule || [])];
+  if (ruleIndex < 0) rules.push(rule); else rules[ruleIndex] = rule;
+  return change("/api/schedule", { rules });
+});
 
 // ---- uploads
-const send = file => new Promise(done => {
+const transfer = (url, file, progress) => new Promise(done => {
   const x = new XMLHttpRequest();
-  x.open("PUT", "/api/upload?name=" + encodeURIComponent(file.name));
-  x.upload.onprogress = e => { $("uploadBar").value = e.loaded / e.total; $("uploadText").textContent = `${file.name}: ${Math.round(100 * e.loaded / e.total)}%`; };
-  x.onload = () => { if (x.status !== 200) { try { failed = `${file.name}: ${JSON.parse(x.response).error}`; } catch { failed = file.name + ": upload failed"; } } done(); };
-  x.onerror = () => { failed = file.name + ": upload failed. Is there enough space on the master?"; done(); };
+  x.open("PUT", url);
+  if (progress) x.upload.onprogress = e => progress(e.loaded / e.total);
+  x.onload = () => { let error = ""; if (x.status !== 200) { try { error = JSON.parse(x.response).error; } catch { } error ||= "The upload failed."; } done(error); };
+  x.onerror = () => done("The upload failed. Is there enough space on the master?");
   x.send(file);
 });
 async function sendAll(list) {
-  const files = [...list];
+  const files = [...list], errors = [];
   if (!files.length || $("add").disabled) return;
-  failed = ""; $("add").disabled = true; $("upload").hidden = false;
-  for (const f of files) { $("uploadBar").value = 0; await send(f); refresh(true); }
+  failed = info = ""; $("add").disabled = true; $("upload").hidden = false;
+  for (const f of files) {
+    const progress = x => { $("uploadBar").value = x; $("uploadText").textContent = x < 1 ? `${f.name}: ${Math.round(100 * x)}%` : `${f.name}: checking`; };
+    progress(0);
+    const error = await transfer("/api/upload?name=" + encodeURIComponent(f.name), f, progress);
+    if (error) errors.push(`${f.name}: ${error}`);
+    failed = errors.join(" ");
+    refresh(true);
+  }
   $("add").disabled = false; $("upload").hidden = true;
 }
 $("add").onclick = () => $("pick").click();
 $("pick").onchange = async e => { await sendAll(e.target.files); e.target.value = ""; };
-const dragging = e => e.dataTransfer?.types.includes("Files");
-addEventListener("dragover", e => { if (dragging(e)) { e.preventDefault(); if (!$("dashboard").hidden) document.body.classList.add("drop"); } });
+const dropping = e => e.dataTransfer?.types.includes("Files");
+addEventListener("dragover", e => { if (dropping(e)) { e.preventDefault(); if (!$("dashboard").hidden) document.body.classList.add("drop"); } });
 addEventListener("dragleave", e => { if (!e.relatedTarget) document.body.classList.remove("drop"); });
-addEventListener("drop", e => { if (dragging(e)) { e.preventDefault(); document.body.classList.remove("drop"); if (!$("dashboard").hidden) sendAll(e.dataTransfer.files); } });
+addEventListener("drop", e => { if (dropping(e)) { e.preventDefault(); document.body.classList.remove("drop"); if (!$("dashboard").hidden) sendAll(e.dataTransfer.files); } });
 
 refresh(true); setInterval(refresh, 2000);
 </script>

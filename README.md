@@ -35,8 +35,10 @@ To change the time, add `"info_seconds": 10` to `~/pisync-data/config.json` (0 t
   they were off. The dashboard moves to the new master's address.
 - **Turn a master into a slave**, or connect a new Pi: on the dashboard of the master you keep, click **Add a Pi** and
   enter its name or IP address. Its own videos stay on it, but are no longer used.
-- **The master is broken**: open `http://<ip of a slave>:8080` and click **Make this Pi the master**. It keeps the settings and
-  its own videos. Upload the other videos again under the same names, and bring over the other Pis with **Add a Pi**.
+- **The master is broken**: open `http://<ip of a slave>:8080` and click **Make this Pi the master**, then bring over the other
+  Pis with **Add a Pi**. Use the backup Pi for this, as it has all videos. **Settings** on the dashboard shows which one
+  that is. Another slave only has the videos it plays itself.
+  Do this before you install a new master. After that, connect the repaired Pi with **Add a Pi**.
 
 Every slave has such a page. There you can also let it follow another master.
 All Pis need the same version of pisync for this.
@@ -48,7 +50,41 @@ Everything is on the web page, and changes apply right away:
 - **Screens**: pisync finds the connected screens by itself, also when you plug one in later. A port
   without a screen is skipped. To leave a connected screen unused, click **Edit** on that Pi and untick its port.
 - **Names**: **Edit** also lets you give each Pi a clear name, such as "Front window".
+- **Turned screens**: for a screen that hangs upright, choose under **Edit** how it was turned.
+- **Identify** shows on each screen which Pi and port it is, with the QR code.
+- **Backup**: one slave keeps a copy of all videos, by default the first one that connects. Change it under **Settings**.
+- **Health**: under each Pi you see its temperature and free space, and a warning if it gets too little power or too hot.
+- **Reboot and shut down**: under **Edit**, or all together under **Settings**. A Pi that is shut down only starts again
+  when you unplug it and plug it back in.
 - **Video decoding**: under **Settings**. Try another option if videos stutter or stay black.
+
+## Playlists, photos and schedule
+
+- **Playlist**: several videos and photos in a row. Pick it for a screen like a video. Screens with the same playlist, or
+  with playlists of the same total length, stay in sync. Expect a very short hitch when one video changes to the next.
+- **Photos**: JPG, PNG or WebP. In a playlist you choose how many seconds each one shows.
+- **Schedule**: plays something else, or turns screens off, on the days and times you choose. If rules overlap, the upper
+  one counts. All Pis use the master's clock, in the time zone you pick under **Settings**, such as Europe/Brussels.
+  A Pi has no clock battery: without internet the time is wrong after a power cut, unless you add one (the Pi 5 has a
+  connector for it). The dashboard warns you about this.
+
+## Password
+
+Without a password, anyone on the network can change everything, and could even set a password and take over.
+Set one under **Settings**. It then works on every Pi, and a new slave has to be approved on the dashboard.
+
+- **Forgot it?** Run `python3 ~/pisync-app/pisync.py reset-password` on the master and reboot it.
+- The page uses plain HTTP, so someone who can listen in on the network could still read the password.
+  Don't use one that you use elsewhere.
+
+## Update
+
+With a password set, you can update all Pis from **Settings**: choose a ZIP of the new pisync folder, for example
+**Code > Download ZIP** on GitHub. The master installs it, and the slaves follow, also those that were off.
+If the new version keeps crashing on a Pi, that Pi goes back to the previous one.
+
+This replaces the program itself. If a new version needs a new `install.sh`, or without a password: copy the new folder
+to each Pi, run `bash pisync/install.sh` without anything behind it, and reboot. This keeps its role and settings.
 
 ## Convert videos
 
@@ -75,6 +111,7 @@ Or use the command line:
 | `--fit` | For videos that are not 16:9: `bars` (default) adds black bars, `crop` fills the screen and cuts the edges. |
 | `--out` | Folder for the results. Default: `pisync-converted` in the current folder. |
 | `--send` | Also uploads the results to the master, for example `pi-master.local`. |
+| `--password` | Asks for the password of the web page, if it has one. |
 
 Convert all videos that play together in one go, so they get the same length.
 
@@ -95,11 +132,10 @@ With Docker you can simulate a master with two screens and two slaves with one e
 Ctrl+C stops it. Your videos and settings are kept; the same command with `down -v` instead of `up --build` clears them.
 To see what happens when one Pi loses power, use `stop pi-master` and `start pi-master` there.
 
-The addresses in the QR code and in links to other Pis only work inside Docker, so use the ones above.
+Turning screens, health and rebooting only work on a real Pi. The addresses in the QR code and in links to other Pis only work inside Docker, so use the ones above.
 
 ## Good to know
 
-- The web page has no password. Keep it on a network you trust and don't open it to the internet.
+- Set a [password](#password), and don't open the web page to the internet.
 - If the master is off, the slaves keep playing and slowly drift. They line up again when it returns.
 - Logs: `journalctl -t pisync -f`
-- To update, copy the new folder to each Pi, run `bash pisync/install.sh` without anything behind it, and reboot. This keeps its role and settings.

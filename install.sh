@@ -26,12 +26,17 @@ app="$HOME/pisync-app"
 data="$HOME/pisync-data"
 
 sudo apt-get update
-sudo apt-get install -y mpv labwc ffmpeg python3 qrencode fonts-dejavu-core
+sudo apt-get install -y mpv labwc ffmpeg python3 qrencode fonts-dejavu-core wlr-randr tzdata
 
 mkdir -p "$app" "$data"
 if [[ "$here" != "$app" ]]; then
   cp "$here/pisync.py" "$here/index.html" "$app/"
 fi
+# Leftovers of an update on the web page, which this install replaces.
+for old in pisync.py.bad pisync.py.old index.html.old; do
+  rm -f "$HOME/pisync-app/$old"
+done
+rm -f "$HOME/pisync-data/updated.json"
 # A new master starts with a test video. It doesn't come back after you delete it.
 if [[ "$role" == master && -e "$here/pisync-test.mp4" && ! -e "$data/settings.json" && -z "$(ls "$data/media" 2>/dev/null)" ]]; then
   mkdir -p "$data/media"
@@ -50,13 +55,35 @@ EOF
 cat > "$app/start.sh" <<'EOF'
 #!/bin/bash
 # Started by labwc. Restarts pisync if it ever stops.
+cd "$HOME/pisync-app"
+crashes=0
 while true; do
   pkill -f 'input-ipc-server=.*pisync-data' || true
-  python3 "$HOME/pisync-app/pisync.py" 2>&1 | logger -t pisync
+  started=$SECONDS
+  python3 pisync.py 2>&1 | logger -t pisync
+  if [[ ${PIPESTATUS[0]} -ne 0 && $((SECONDS - started)) -lt 60 ]]; then
+    crashes=$((crashes + 1))
+  else
+    crashes=0
+  fi
+  # An update from the web page that keeps crashing: go back to the version before it.
+  if [[ $crashes -ge 3 && -e pisync.py.old ]]; then
+    logger -t pisync "the update keeps crashing, going back"
+    mv pisync.py pisync.py.bad
+    mv pisync.py.old pisync.py
+    mv index.html.old index.html
+    crashes=0
+  fi
   sleep 2
 done
 EOF
 chmod +x "$app/start.sh"
+
+# Lets the web page reboot and shut down this Pi, and nothing else.
+echo "$USER ALL=(root) NOPASSWD: /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff" > "$data/sudoers"
+sudo visudo -cqf "$data/sudoers"
+sudo install -m 440 -o root -g root "$data/sudoers" /etc/sudoers.d/pisync
+rm "$data/sudoers"
 
 # An invisible mouse pointer, so none shows on top of the videos.
 mkdir -p "$HOME/.icons/pisync-blank/cursors"
