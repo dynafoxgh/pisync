@@ -1,6 +1,7 @@
 # Copyright (C) 2026 Dynexs
 # SPDX-License-Identifier: AGPL-3.0-only
 import copy
+import json
 import time
 from datetime import datetime, timezone
 
@@ -72,9 +73,67 @@ class Play(Group):
         self.wait_for(lambda: self.screen("pi-3")["message"] == "off, as scheduled" and self.screen("pi-2")["file"] == "a.mp4",
                       "the schedule to act")
         self.assertEqual(self.screen("pi-master")["file"], "pisync-test.mp4")
+
+        def off():
+            return self.screen("pi-3")["message"] == "off, as scheduled"
+        self.do("pi-master", "command", {"node": "pi-3", "do": "identify"})
+        self.wait_for(lambda: not off(), "identify to turn the screen on", 15)
+        self.wait_for(off, "the screen to go off after identify")
+        self.restart("pi-3")
+        self.wait_for(lambda: len(self.online()) == 3 and self.screen("pi-3")["message"] == "no video",
+                      "the startup information on a screen that is off")
+        self.wait_for(off, "the screen to go off after the startup information", 60)
         self.settings(timezone="UTC")
         self.wait_for(lambda: self.screen("pi-3")["message"] == "playing" and self.screen("pi-2")["file"] == "pisync-test.mp4",
                       "the rules to end in another time zone")
+
+    def test_automatic_reboot(self):
+        """Every Pi reboots once at the chosen time, also without the master, and not again when its clock is behind."""
+        for wrong in ({"days": [7], "time": "04:00"}, {"days": [1], "time": "4:00"}):
+            self.refused("pi-master", "settings", {"hwdec": "no", "backup": "", "reboot": wrong})
+        for pi in PIS:      # stands in for the real one, and only takes notes
+            self.run_on(pi, "sh", "-c", "printf '#!/bin/sh\\necho \"$*\" >> /data/sudo.log\\n' > /usr/bin/sudo && chmod +x /usr/bin/sudo")
+
+        def reboots(pi):
+            return self.run_on(pi, "sh", "-c", "cat /data/sudo.log 2>/dev/null || true").decode().splitlines()
+        self.settings(timezone="Asia/Kolkata")
+        if time.time() % 60 > 30:       # leaves enough of a minute for the second part
+            time.sleep(61 - time.time() % 60)
+        now = datetime.fromtimestamp(time.time() + 330 * 60, timezone.utc)
+        self.settings(reboot={"days": [(now.weekday() + 1) % 7], "time": f"{now:%H:%M}"})
+        time.sleep(5)
+        self.assertEqual([reboots(pi) for pi in PIS], [[], [], []], "wrong day")
+        self.settings(reboot={"days": [now.weekday()], "time": f"{now:%H:%M}"})
+        once = ["-n /usr/bin/systemctl reboot"]
+        self.wait_for(lambda: all(reboots(pi) == once for pi in PIS), "all Pis to reboot")
+        self.restart("pi-3")
+        self.wait_for(lambda: self.screen("pi-3")["message"] == "playing", "pi-3 to play again")
+        self.assertEqual([reboots(pi) for pi in PIS], [once] * 3)
+
+        # The startup information keeps a screen on for 30 seconds, but not after an automatic reboot.
+        def off():
+            return self.screen("pi-3")["message"] == "off, as scheduled"
+        rule = {"days": list(range(7)), "from": "00:00", "to": "00:00", "play": "off", "screens": [["pi-3", 0]]}
+        self.do("pi-master", "schedule", {"rules": [rule]})
+        self.wait_for(off, "pi-3 to go off without startup information", 12)
+        self.do("pi-master", "schedule", {"rules": []})
+        self.restart("pi-3")
+        time.sleep(4)
+        self.wait_for(lambda: self.screen("pi-3")["message"] == "playing", "pi-3 to play after a normal start")
+        self.do("pi-master", "schedule", {"rules": [rule]})
+        time.sleep(8)
+        self.assertFalse(off(), "no startup information after a normal start")
+        self.do("pi-master", "schedule", {"rules": []})
+        self.wait_for(lambda: self.screen("pi-3")["message"] == "playing", "pi-3 to play again")
+
+        self.stop("pi-master")
+        self.run_on("pi-3", "rm", "/data/rebooted.json")
+        state = json.loads(self.run_on("pi-3", "cat", "/data/last-state.json"))
+        later = datetime.fromtimestamp(time.time() + 330 * 60 + 60, timezone.utc)
+        state["reboot"] = {"days": [later.weekday()], "time": f"{later:%H:%M}"}
+        self.run_on("pi-3", "sh", "-c", f"echo '{json.dumps(state)}' > /data/last-state.json")
+        self.restart("pi-3")
+        self.wait_for(lambda: len(reboots("pi-3")) == 2, "pi-3 to reboot without the master", 80)
 
     def test_wait_for_longest(self):
         """With waiting on, a short video holds until the longest one ends, then all start together."""

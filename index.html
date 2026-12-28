@@ -73,7 +73,7 @@
   dialog { color: inherit; background: var(--raised); border: 1px solid var(--edge); border-radius: 6px; padding: 24px; width: min(500px, calc(100% - 32px)); }
   dialog::backdrop { background: rgb(0 0 0 / .65); }
   form { display: grid; gap: 20px; } form .actions { justify-content: flex-end; }
-  .field { display: grid; gap: 6px; } fieldset { border: 0; padding: 0; margin: 0; } legend { padding: 0; }
+  dialog form, .field { grid-template-columns: minmax(0, 1fr); } .field { display: grid; gap: 6px; } fieldset { border: 0; padding: 0; margin: 0; } legend { padding: 0; }
   .check { display: flex; align-items: center; gap: 10px; min-height: 40px; }
   .check input { width: 18px; height: 18px; accent-color: #fff; }
   .part { display: grid; gap: 10px; justify-items: start; border-top: 1px solid var(--line); padding-top: 18px; }
@@ -134,6 +134,7 @@
 <div class="bar"><h2>Schedule</h2><span id="clock" class="soft"></span><button id="addRule">New rule</button></div>
 <p id="clockWarning" class="bad" hidden>The master's clock is not set by the internet, so the schedule may run at the wrong time.</p>
 <div id="rules" class="list"></div>
+<p id="rebootText" class="soft" hidden></p>
 
 <div class="bar"><h2>Videos and photos</h2><button id="add" class="main">Add files</button></div>
 <input type="file" id="pick" accept="video/*,.jpg,.jpeg,.png,.webp" multiple hidden>
@@ -179,7 +180,7 @@
     <option value="freeze">Wait on the last frame</option>
     <option value="black">Wait on black</option>
   </select><span class="soft">With waiting, all screens start again together when the longest video or playlist ends.</span></label>
-  <label class="field">Time zone<select id="timezone"></select><span class="soft">Used by the schedule on every Pi. Summer time is automatic.</span></label>
+  <label class="field">Time zone<select id="timezone"></select><span class="soft">Used by the schedule and automatic reboots on every Pi. Summer time is automatic.</span></label>
   <label class="field">Backup<select id="backup"></select>
     <span class="soft">This Pi keeps a copy of all videos, so it can take over completely if the master breaks.</span></label>
   <div class="part"><span id="passwordText" class="soft"></span>
@@ -189,7 +190,10 @@
   <div class="part"><span class="soft">Save the screens, playlists, schedule and names in a file, or go back to one. Videos and the password are not in it.</span>
     <div class="actions"><button type="button" id="export">Export settings</button><button type="button" id="import">Import settings</button></div>
     <input type="file" id="importPick" accept=".json" hidden></div>
-  <div class="part"><button type="button" id="rebootAll">Reboot all Pis</button></div>
+  <div class="part"><label class="check"><input type="checkbox" id="autoReboot">Reboot all Pis automatically</label>
+    <div id="rebootWhen"><fieldset><legend>On these days</legend><div id="rebootDays" class="days"></div></fieldset>
+      <label class="field">At<input type="time" id="rebootTime"><span class="soft">The screens are black for about a minute.</span></label></div>
+    <button type="button" id="rebootAll">Reboot all Pis now</button></div>
   <p class="bad error" role="alert"></p>
   <div class="actions"><button type="button" data-close>Cancel</button><button class="main">Save</button></div>
 </form></dialog>
@@ -447,7 +451,10 @@ function draw(s) {
 
   const now = masterClock(s), rules = s.schedule || [];
   setText("clock", now ? `It is ${DAY_NAMES[now.day]} ${now.time} in ${(s.clock.zone || "the time zone of the master").replaceAll("_", " ")}` : "");
-  $("clockWarning").hidden = !(rules.length && s.clock?.synced === false);
+  const reboots = !!s.reboot?.days.length;
+  $("clockWarning").hidden = !((rules.length || reboots) && s.clock?.synced === false);
+  $("rebootText").hidden = !reboots;
+  if (reboots) setText("rebootText", `Automatic reboot of all Pis: ${dayText(s.reboot.days)} at ${s.reboot.time}. Change it under Settings.`);
   fill("rules", rules.map((r, i) => {
     const name = r.play === "off" ? "Screen off" : refName(s, r.play), move = by => () => {
       const next = [...rules]; next.splice(i + by, 0, ...next.splice(i, 1)); put("/api/schedule", { rules: next });
@@ -613,6 +620,11 @@ $("settings").onclick = () => {
   $("backup").value = state.backup ?? "auto";
   $("wait").value = state.wait || "";
   drawZones();
+  const days = state.reboot?.days || [];
+  $("autoReboot").checked = days.length > 0;
+  $("rebootDays").replaceChildren(...DAYS.map((d, x) => checkbox(d, !days.length || days.includes(x))));
+  $("rebootTime").value = state.reboot?.time || "04:00";
+  drawReboot();
   $("passwordText").textContent = state.protected ? "This page has a password. It works on every Pi." : "This page has no password.";
   $("password").textContent = state.protected ? "Change password" : "Set a password";
   $("logout").hidden = !state.protected;
@@ -638,7 +650,15 @@ async function drawZones() {
   sel.replaceChildren(new Option(`Same as the master (${zones.system.replaceAll("_", " ")})`, ""), ...groups.values());
   sel.value = picked;
 }
-onSave("mainDialog", () => change("/api/settings", { timezone: $("timezone").value, wait: $("wait").value, hwdec: $("hwdec").value, backup: $("backup").value === "auto" ? null : $("backup").value }));
+const drawReboot = () => { $("rebootWhen").hidden = !$("autoReboot").checked; };
+$("autoReboot").oninput = drawReboot;
+onSave("mainDialog", () => {
+  const on = $("autoReboot").checked, days = on ? ticked("rebootDays") : [], time = $("rebootTime").value;
+  if (on && !days.length) return "Pick at least one day for the reboot.";
+  if (on && !time) return "Fill in the time of the reboot.";
+  return change("/api/settings", { timezone: $("timezone").value, wait: $("wait").value, hwdec: $("hwdec").value,
+    backup: $("backup").value === "auto" ? null : $("backup").value, reboot: { days, time: time || "04:00" } });
+});
 $("export").onclick = async () => {
   let r;
   try { r = await fetch("/api/export"); } catch { }

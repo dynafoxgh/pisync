@@ -76,11 +76,15 @@ Everything is on the web page, and changes apply right away:
   browser. The Pis only make them while someone has the dashboard open.
 - **Export and import**: under **Settings** you can save the screens, playlists, schedule and names in a file, and go back
   to it later. Videos and the password are not in it. Videos that are gone play again once you upload them under the same name.
-- **Identify** shows on each screen which Pi and port it is, with the QR code.
+- **Identify** shows on each screen which Pi and port it is, with the QR code. A screen that the schedule turned off
+  comes on for this, and also for the QR code at startup, and then goes off again.
 - **Backup**: one slave keeps a copy of all videos, by default the first one that connects. Change it under **Settings**.
 - **Health**: under each Pi you see its temperature and free space, and a warning if it gets too little power or too hot.
 - **Reboot and shut down**: under **Edit**, or all together under **Settings**. A Pi that is shut down only starts again
   when you unplug it and plug it back in.
+- **Automatic reboot**: under **Settings**, choose the days and the time at which all Pis reboot, such as every night at
+  04:00. The screens are black for about a minute, and don't show the QR code after it. A Pi that is off at
+  that time skips it.
 - **Video decoding**: under **Settings**. Try another option if videos stutter or stay black.
 
 ## Playlists, photos and schedule

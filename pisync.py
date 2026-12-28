@@ -416,7 +416,8 @@ class Master:
         self.path = DATA / "settings.json"
         self.settings = {"screens": {}, "pis": {}, "hwdec": "v4l2m2m-copy", "playlists": {},
                          "schedule": [], "backup": None, "auth": None, "deleted": [],
-                         "timezone": "", "wait": "", "key": secrets.token_hex(16)}
+                         "timezone": "", "wait": "", "reboot": {"days": [], "time": "04:00"},
+                         "key": secrets.token_hex(16)}
         if self.path.exists():
             self.settings.update(json.loads(self.path.read_text()))
         self.save()     # keeps a new key
@@ -605,12 +606,13 @@ class Master:
                    "playlists": {str(pid): clean_playlist(p["name"], p["items"])
                                  for pid, p in data["playlists"].items()}}
             hwdec, backup, timezone = str(data["hwdec"]), data["backup"], str(data["timezone"])
+            reboot = clean_reboot(data["reboot"]) if "reboot" in data else None     # not in older files
         except (KeyError, TypeError, AttributeError, ValueError):
             raise ValueError("This file with settings is damaged.") from None
         with self.lock:
             if backup and (backup == CFG["name"] or backup not in self.nodes):
                 backup = self.settings["backup"]        # that Pi is not here
-            self.configure(hwdec, backup, timezone, data.get("wait", ""))   # checks these first
+            self.configure(hwdec, backup, timezone, data.get("wait", ""), reboot)   # checks these first
             self.settings.update(new)
             self.save()
 
@@ -631,14 +633,17 @@ class Master:
             self.settings["pis"][node] = clean_pi(label, off, rotate)
             self.save()
 
-    def configure(self, hwdec, backup, timezone, wait):
-        """wait: what a short video does until the longest one ends."""
+    def configure(self, hwdec, backup, timezone, wait, reboot):
+        """wait: what a short video does until the longest one ends.
+        reboot: when all Pis reboot by themselves, never if it has no days."""
         if not re.fullmatch(r"[a-z0-9,-]{1,60}", hwdec):
             raise ValueError("bad decoding setting")
         if timezone and timezone not in all_zones():
             raise ValueError("That time zone does not exist.")
         if wait not in (None, "", "freeze", "black"):
             raise ValueError("bad choice for short videos")
+        if reboot is not None:
+            reboot = clean_reboot(reboot)
         with self.lock:
             if backup and backup != self.settings["backup"] and (backup == CFG["name"] or backup not in self.nodes):
                 raise ValueError("Choose a slave for the copy.")
@@ -648,6 +653,8 @@ class Master:
                 set_zone(timezone)
             if wait is not None:
                 self.settings["wait"] = wait
+            if reboot is not None:
+                self.settings["reboot"] = reboot
             self.save()
 
     def delete(self, name):
@@ -784,7 +791,7 @@ def clean_name(name):
 
 
 # What an export contains.
-EXPORTED = ("screens", "pis", "hwdec", "playlists", "schedule", "backup", "timezone", "wait")
+EXPORTED = ("screens", "pis", "hwdec", "playlists", "schedule", "backup", "timezone", "wait", "reboot")
 
 
 def clean_pi(label, off, rotate):
@@ -811,13 +818,26 @@ def clean_playlist(name, items):
     return {"name": name, "items": clean}
 
 
+def is_time(text):
+    return bool(re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(text)))
+
+
+def clean_reboot(reboot):
+    days = sorted({int(d) for d in reboot["days"]})
+    if not set(days) <= set(range(7)):
+        raise ValueError("bad day")
+    if not is_time(reboot["time"]):
+        raise ValueError("Fill in the time of the reboot.")
+    return {"days": days, "time": reboot["time"]}
+
+
 def clean_schedule(rules):
     clean = []
     for r in rules:
         days = sorted({int(d) for d in r["days"]})
         if not days or not set(days) <= set(range(7)):
             raise ValueError("Choose at least one day.")
-        if not all(re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(t)) for t in (r["from"], r["to"])):
+        if not all(is_time(t) for t in (r["from"], r["to"])):
             raise ValueError("Fill in both times.")
         screens = [[str(n), int(i)] for n, i in r["screens"]]
         if any(i not in (0, 1) for _, i in screens):
@@ -1070,7 +1090,7 @@ class Handler(BaseHTTPRequestHandler):
                                      body.get("rotate") or [0, 0])
         elif url.path == "/api/settings":
             self.master.configure(str(body["hwdec"]), body.get("backup"), body.get("timezone"),
-                                  body.get("wait"))
+                                  body.get("wait"), body.get("reboot"))
         elif url.path == "/api/delete":
             self.master.delete(body["name"])
         elif url.path == "/api/forget":
@@ -1253,7 +1273,7 @@ class Player:
         self.seen = -99         # when a screen was last connected
         self.card = None        # the startup information now on the screen
         self.card_host = None
-        self.card_end = None    # when it goes away; 0 = it is done
+        self.card_end = None if CFG["info_seconds"] else 0      # when it goes away; 0 = it is done
 
     def blocked(self):
         """Why this port can't be used now, or None. Without its own screen,
@@ -1268,11 +1288,17 @@ class Player:
             return "turned off"
         if not self.connected:
             return "no screen connected"
-        return "off, as scheduled" if self.off else None
+        return "off, as scheduled" if self.dark() else None
+
+    def dark(self):
+        """Off by the schedule. The startup information and identify still come on
+        then, or nobody could find or set up this Pi."""
+        information = self.card_end != 0 or time.monotonic() < self.identify_until
+        return self.off and not (self.enabled and information)
 
     def set_output(self):
         """Turns the screen itself on or off, and rotates it."""
-        state = (not self.off, self.rotate)
+        state = (not self.dark(), self.rotate)
         now = time.monotonic()
         if state == self.output_state or now < self.output_retry or not os.environ.get("WAYLAND_DISPLAY"):
             return
@@ -1530,6 +1556,8 @@ class Player:
                     if idle:
                         raise OSError("photo cannot be shown")
                     self.item, self.message = 0, "playing"
+                else:
+                    self.message = "no video"       # it may have been off before
                 time.sleep(0.5)
                 continue
 
@@ -1649,6 +1677,11 @@ class Node:
         self.players = [Player(i, self.link) for i in range(len(CFG["outputs"][:2]))]
         if self.state:
             self.apply_settings(self.state)
+        quiet = DATA / "quiet-start"    # left by an automatic reboot
+        if quiet.exists():
+            quiet.unlink()
+            for p in self.players:
+                p.card_end = 0      # nobody is there to read the startup information
         for p in self.players:
             threading.Thread(target=p.run, daemon=True).start()
         self.problem = ""
@@ -1657,6 +1690,7 @@ class Node:
         self.waiting = False    # for approval on the dashboard
         self.backup = None      # [videos copied, videos in total]
         self.health, self.health_at = None, -99
+        self.rebooted = load_json(DATA / "rebooted.json")      # the last automatic reboot
         self.tried = load_json(DATA / "updated.json")
         if self.tried and self.tried != VERSION and (HERE / "pisync.py.bad").exists():
             self.notice = "The update did not work, so the old version is back."
@@ -1701,9 +1735,26 @@ class Node:
             try:
                 if self.state:
                     self.plan(self.state)
+                    self.reboot_on_time(self.state)
             except Exception as e:
                 log("cannot plan:", repr(e))
             time.sleep(0.5)
+
+    def reboot_on_time(self, state):
+        """Every Pi does this by itself, so it also works without the master."""
+        reboot = state.get("reboot") or {"days": []}
+        now = time.gmtime(self.link.wall_time())
+        if now.tm_wday not in reboot["days"] or time.strftime("%H:%M", now) != reboot["time"]:
+            return
+        if self.job or IS_MASTER and Handler.master.moving:
+            return      # a reboot would break off the move to another master
+        # A Pi has no clock battery, so after the reboot it may be a bit earlier again.
+        moment = time.strftime("%Y-%m-%d %H:%M", now)
+        if moment != self.rebooted:
+            save_json(DATA / "rebooted.json", moment)
+            self.rebooted = moment
+            (DATA / "quiet-start").touch()
+            self.execute({"do": "reboot"})
 
     def longest(self, state, now):
         """Seconds of the longest video or playlist that any screen plays now. Every
@@ -1840,7 +1891,7 @@ class Node:
                 refs = {r for i in (0, 1) for r in self.refs(state, i)}
                 rules = [{**r, "screens": [x for x in r["screens"] if x[0] == me]}
                          for r in state.get("schedule", []) if not r["screens"] or any(x[0] == me for x in r["screens"])]
-                settings = {k: state[k] for k in ("hwdec", "timezone", "wait", "auth") if k in state}
+                settings = {k: state[k] for k in ("hwdec", "timezone", "wait", "reboot", "auth") if k in state}
                 # Without a key, as the new master makes its own.
                 save_json(DATA / "settings.json", {
                     **settings, "schedule": rules,
@@ -1870,7 +1921,8 @@ class Node:
         log("asked to", do)
         if do == "identify":
             for p in self.players:
-                p.identify_until = time.monotonic() + 20
+                # A screen that is off needs some time to come on.
+                p.identify_until = time.monotonic() + (30 if p.off else 20)
         elif do in ("reboot", "shutdown"):
             threading.Timer(command.get("wait", 0), self.power, [do]).start()
 
@@ -1880,6 +1932,7 @@ class Node:
                            capture_output=True, text=True, timeout=30, check=True)
         except (OSError, subprocess.SubprocessError) as e:
             log(do, "failed:", getattr(e, "stderr", None) or repr(e))
+            (DATA / "quiet-start").unlink(missing_ok=True)      # the next start is not ours
             self.notice = f"Could not {do.replace('shutdown', 'shut down')}. Run install.sh on this Pi again."
 
     def update(self, version):
