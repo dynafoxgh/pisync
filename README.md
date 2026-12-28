@@ -81,7 +81,7 @@ Everything is on the web page, and changes apply right away:
   comes on for this, and also for the QR code at startup, and then goes off again.
 - **Backup**: one slave keeps a copy of all videos, by default the first one that connects. Change it under **Settings**.
 - **Health**: under each Pi you see its temperature and free space, and a warning if it gets too little power or too hot.
-- **Reboot and shut down**: under **Edit**, or all together under **Settings**. A Pi that is shut down only starts again
+- **Reboot and shut down**: under **Edit**. You can also reboot all Pis together under **Settings**. A Pi that is shut down only starts again
   when you unplug it and plug it back in.
 - **Automatic reboot**: under **Settings**, choose the days and the time at which all Pis reboot, such as every night at
   04:00. The screens are black for about a minute, and don't show the QR code after it. A Pi that is off at
