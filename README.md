@@ -26,6 +26,7 @@ Four screens on three Pis, all in sync:
 
 5. Reboot all three with `sudo reboot`, then open http://pi-master.local:8080
 
+This installs the newest [release](https://github.com/dynafoxgh/pisync/releases).
 You can also copy this folder to each Pi and run `bash pisync/install.sh master` or
 `bash pisync/install.sh slave pi-master.local` there.
 
@@ -113,14 +114,18 @@ The first time, you also choose which connected Pis to keep. Untick any you don'
 
 ## Update
 
-With a password set, you can update all Pis from **Settings**: choose a ZIP of the new pisync folder, for example
-**Code > Download ZIP** on GitHub. The master installs it, and the slaves follow, also those that were off.
+With a password set, you can update all Pis from **Settings**: choose the **Source code (zip)** of the newest
+[release](https://github.com/dynafoxgh/pisync/releases). The master installs it, and the slaves follow, also those that were off.
 If the new version keeps crashing on a Pi, that Pi goes back to the previous one.
 
 This replaces the program itself. If a new version needs a new `install.sh`, or without a password, run this on each Pi
 and reboot. It keeps the role and settings:
 
     curl -fsSL https://raw.githubusercontent.com/dynafoxgh/pisync/main/install.sh | bash
+
+To try the newest code before it is released, end the command with this instead of `| bash`:
+
+    | PISYNC_URL=https://github.com/dynafoxgh/pisync/archive/refs/heads/main.tar.gz bash
 
 To see which [release](https://github.com/dynafoxgh/pisync/releases) a Pi has, run `python3 ~/pisync-app/pisync.py --version`.
 The code behind it also changes between releases.

@@ -5,8 +5,9 @@
 #   bash install.sh master
 #   bash install.sh slave pi-master.local
 #   bash install.sh          (updates, and keeps the role and settings)
-# Without the rest of pisync next to it, it downloads that first. So this works too:
+# Without the rest of pisync next to it, it downloads the newest release first. So this works too:
 #   curl -fsSL https://raw.githubusercontent.com/dynafoxgh/pisync/main/install.sh | bash -s -- master
+# To install something else, such as the newest code, put its address in PISYNC_URL. See the README.
 set -euo pipefail
 
 role="${1:-}"
@@ -27,10 +28,21 @@ fi
 
 self="${BASH_SOURCE[0]:-}"      # empty when it comes from curl
 if [[ -z "$self" || ! -e "$(dirname "$self")/pisync.py" ]]; then
-  echo "Downloading pisync"
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
-  curl -fsSL "${PISYNC_URL:-https://github.com/dynafoxgh/pisync/archive/refs/heads/main.tar.gz}" -o "$tmp/pisync.tar.gz"
+  url="${PISYNC_URL:-}"
+  if [[ -z "$url" ]]; then
+    # The list, as the "latest" of GitHub leaves out pre-releases. The newest comes first.
+    if ! curl -fsSL "${PISYNC_RELEASES:-https://api.github.com/repos/dynafoxgh/pisync/releases?per_page=1}" -o "$tmp/releases.json" ||
+       ! found="$(python3 -c 'import json, sys; r = json.load(open(sys.argv[1]))[0]; print(r["tag_name"], r["tarball_url"])' "$tmp/releases.json" 2>/dev/null)"; then
+      echo "Could not find the newest release on GitHub. Check the internet connection, or try again in an hour."
+      exit 1
+    fi
+    echo "The newest release is ${found%% *}"
+    url="${found#* }"
+  fi
+  echo "Downloading pisync"
+  curl -fsSL "$url" -o "$tmp/pisync.tar.gz"
   tar -xzf "$tmp/pisync.tar.gz" -C "$tmp" --strip-components=1
   [[ -e "$tmp/pisync.py" ]] || { echo "The download has no pisync.py in it."; exit 1; }
   bash "$tmp/install.sh" "$@" </dev/null
