@@ -38,7 +38,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 APP_FILES = ("pisync.py", "index.html")
-RELEASE = "0.9.2"   # the same as the tag on GitHub, without the v
+RELEASE = "0.9.3"   # the same as the tag on GitHub, without the v
 # Differs for every change, also between releases. The Pis compare this one.
 VERSION = hashlib.sha256(b"".join(
     (HERE / f).read_bytes().replace(b"\r\n", b"\n") for f in APP_FILES)).hexdigest()[:8]
