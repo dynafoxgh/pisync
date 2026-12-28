@@ -1701,7 +1701,8 @@ class Node:
         threading.Thread(target=self.plan_loop, daemon=True).start()
 
     def apply_settings(self, state):
-        set_zone(state.get("timezone"))     # for when the master can't tell the time
+        if not IS_MASTER:       # there it is set already, and this state may be a moment old
+            set_zone(state.get("timezone"))     # for when the master can't tell the time
         mine = state.get("pis", {}).get(CFG["name"], {})
         for p in self.players:
             p.hwdec, p.epoch = state["hwdec"], state["epoch"]
