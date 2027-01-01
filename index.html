@@ -389,7 +389,7 @@ function drawPi(s, name, n) {
     if (n.problem) line(n.problem, "bad");
     actions.append(control("button", "identify " + name, "Identify", () => identify(name), "Identify " + title(s, name)));
   } else actions.append(control("button", "remove " + name, "Remove", () => put("/api/forget", { node: name }), "Remove " + title(s, name)));
-  actions.append(control("button", "edit " + name, "Edit", () => openPi(name), "Edit " + title(s, name)));
+  actions.append(control("button", "edit " + name, "Manage", () => openPi(name), "Manage " + title(s, name)));
   about.append(actions); box.append(about);
 
   // Show ports that have a screen or a video. Empty and turned off ports stay out of the way.
@@ -398,7 +398,7 @@ function drawPi(s, name, n) {
     const live = (n.screens || [])[i];
     if (!off.includes(i) && ((s.screens[name] || [])[i] || live && live.connected !== false)) row.append(drawScreen(s, name, n, i));
   });
-  box.append(row.childElementCount ? row : el("p", n.online ? "No screen in use. Connect one, or turn on a port with Edit." : "No screens known yet.", "soft"));
+  box.append(row.childElementCount ? row : el("p", n.online ? "No screen in use. Connect one, or turn on a port with Manage." : "No screens known yet.", "soft"));
   return box;
 }
 
@@ -567,7 +567,7 @@ let editing = "";
 function openPi(name) {
   const p = piSettings(state, name), n = state.nodes[name] || {}, live = n.screens || [], isMaster = name === state.master;
   editing = name;
-  $("piTitle").textContent = "Edit " + title(state, name);
+  $("piTitle").textContent = "Manage " + title(state, name);
   $("piLabel").value = p.label; $("piLabel").placeholder = name;
   $("piPorts").replaceChildren(...[0, 1].map(i => {
     const row = el("div", null, "port"), label = checkbox(`HDMI\u00a0${i}`, !p.off.includes(i)), turn = el("select");
@@ -578,7 +578,7 @@ function openPi(name) {
     return row;
   }));
   $("promote").hidden = $("split").hidden = isMaster; $("promote").disabled = $("split").disabled = !n.online || !!state.moving;
-  $("piRoleText").textContent = isMaster ? "This Pi is the master. To change that, edit the Pi that should take over."
+  $("piRoleText").textContent = isMaster ? "This Pi is the master. To change that, click Manage on the Pi that should take over."
     : "This Pi is a slave. It can take over as the master of all Pis, or leave the group and run on its own with a separate dashboard.";
   $("piPower").hidden = !n.online;
   open("piDialog");

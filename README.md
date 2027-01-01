@@ -30,6 +30,8 @@ This installs the newest [release](https://github.com/dynafoxgh/pisync/releases)
 You can also copy this folder to each Pi and run `bash pisync/install.sh master` or
 `bash pisync/install.sh slave pi-master.local` there.
 
+Tested on a Raspberry Pi 4 Model B (8 GB) with Raspberry Pi OS Lite (Trixie).
+
 A new install plays a test video with a counter on every connected screen, so you can check right away that they
 run in sync. Delete it on the web page when you're done, or Pis you add later will start with it too.
 
@@ -49,10 +51,10 @@ To change the time, add `"info_seconds": 10` to `~/pisync-data/config.json` (0 t
 
 ## Change the master
 
-- **Make another Pi the master**: on the dashboard, click **Edit** on that Pi and then **Make this Pi the master**. It copies
+- **Make another Pi the master**: on the dashboard, click **Manage** on that Pi and then **Make this Pi the master**. It copies
   all videos and settings first. Then the old master becomes a slave, and the other Pis follow by themselves, also when
   they were off. The dashboard moves to the new master's address.
-- **Let a Pi run on its own**: click **Edit** on that Pi and then **Run on its own**. It leaves the group and becomes a
+- **Let a Pi run on its own**: click **Manage** on that Pi and then **Run on its own**. It leaves the group and becomes a
   separate master with its own dashboard. It keeps its screens, videos, schedule and password, and the other Pis stay as
   they are. This also works on the Pi's own page, `http://<its ip>:8080`, for example when the master is off.
 - **Turn a master into a slave**, or connect a new Pi: on the dashboard of the master you keep, click **Add a Pi** and
@@ -70,9 +72,9 @@ All Pis need the same version of pisync for this.
 Everything is on the web page, and changes apply right away:
 
 - **Screens**: pisync finds the connected screens by itself, also when you plug one in later. A port
-  without a screen is skipped. To leave a connected screen unused, click **Edit** on that Pi and untick its port.
-- **Names**: **Edit** also lets you give each Pi a clear name, such as "Front window".
-- **Turned screens**: for a screen that hangs upright, choose under **Edit** how it was turned.
+  without a screen is skipped. To leave a connected screen unused, click **Manage** on that Pi and untick its port.
+- **Names**: **Manage** also lets you give each Pi a clear name, such as "Front window".
+- **Turned screens**: for a screen that hangs upright, choose under **Manage** how it was turned.
 - **Previews**: every few seconds a small picture of what each screen plays. **Hide previews** turns them off in your
   browser. The Pis only make them while someone has the dashboard open.
 - **Export and import**: under **Settings** you can save the screens, playlists, schedule and names in a file, and go back
@@ -81,7 +83,7 @@ Everything is on the web page, and changes apply right away:
   comes on for this, and also for the QR code at startup, and then goes off again.
 - **Backup**: one slave keeps a copy of all videos, by default the first one that connects. Change it under **Settings**.
 - **Health**: under each Pi you see its temperature and free space, and a warning if it gets too little power or too hot.
-- **Reboot and shut down**: under **Edit**. You can also reboot all Pis together under **Settings**. A Pi that is shut down only starts again
+- **Reboot and shut down**: under **Manage**. You can also reboot all Pis together under **Settings**. A Pi that is shut down only starts again
   when you unplug it and plug it back in.
 - **Automatic reboot**: under **Settings**, choose the days and the time at which all Pis reboot, such as every night at
   04:00. The screens are black for about a minute, and don't show the QR code after it. A Pi that is off at
