@@ -2,6 +2,10 @@
 
 # pisync
 
+[![Raspberry Pi](https://img.shields.io/badge/Raspberry%20Pi-A22846?logo=raspberrypi&logoColor=white)](#install)
+[![Release](https://img.shields.io/github/v/release/dynafoxgh/pisync?include_prereleases)](https://github.com/dynafoxgh/pisync/releases)
+[![License](https://img.shields.io/github/license/dynafoxgh/pisync)](LICENSE)
+
 Plays a different video on every screen, in sync, on several Raspberry Pis with one or two screens each.
 You manage everything on the master's web page. The slaves copy their videos and settings from it.
 
